@@ -1,0 +1,197 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  BatchClient, BombyxError, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, parseBomx, type TipEvent,
+} from "../src/index.js";
+import { readCookie, rpcFromCookie } from "../src/node.js";
+import { mock, type WsConn } from "./mock.js";
+
+test("formatBomx / parseBomx", () => {
+  const cases: [bigint, string][] = [
+    [0n, "0"], [1n, "0.00000001"], [100_000_000n, "1"], [123_456_789n, "1.23456789"], [150_000_000n, "1.5"],
+    [1_000_000_000n, "10"], [10_000_000n, "0.1"], [MAX_AMOUNT, "1000000000"], [MAX_AMOUNT - 1n, "999999999.99999999"],
+  ];
+  for (const [a, s] of cases) {
+    assert.equal(formatBomx(a), s);
+    assert.equal(parseBomx(s), a);
+  }
+  assert.equal(parseBomx("1.50000000"), 150_000_000n);
+  for (const bad of [-1n, MAX_AMOUNT + 1n]) assert.throws(() => formatBomx(bad), BombyxError);
+  for (const bad of ["", ".5", "1.", "01", "1.000000001", "-1", "1e3", " 1", "1000000000.00000001"]) assert.throws(() => parseBomx(bad), BombyxError, bad);
+});
+
+test("rpc: envelope, basic auth, typed methods, errors", async () => {
+  const m = await mock((r) => {
+    const req = r.json as { id: number; method: string; params: unknown };
+    if (Array.isArray(r.json)) {
+      if (r.json.length > 50) return { json: { jsonrpc: "2.0", id: null, error: { code: -32600, message: "batch too large" } } };
+      return { json: [...r.json].reverse().map((c: { id: number; method: string }) =>
+        c.method === "bad" ? { jsonrpc: "2.0", id: c.id, error: { code: -32601, message: "method not found" } } : { jsonrpc: "2.0", id: c.id, result: c.method }) };
+    }
+    if (req.method === "sendrawtx") return { json: { jsonrpc: "2.0", id: req.id, error: { code: -32001, message: "transaction rejected", data: "fee too low" } } };
+    if (req.method === "getaddresstxs") return { json: { jsonrpc: "2.0", id: req.id, result: { txs: [], next: null, params: req.params } } };
+    if (req.method === "nobody") return { status: 401, raw: "", headers: { "www-authenticate": 'Basic realm="bombyxd"' } };
+    return { json: { jsonrpc: "2.0", id: req.id, result: { network: "bombyx-devnet", height: 7, params: req.params } } };
+  });
+  try {
+    const rpc = new NodeRpc({ url: m.url + "/", user: "__cookie__", password: "ab" });
+    const info = await rpc.getInfo();
+    assert.equal(info.height, 7);
+    const s = m.seen[0]!;
+    assert.equal(s.method, "POST");
+    assert.equal(s.headers["content-type"], "application/json");
+    assert.equal(s.headers.authorization, `Basic ${Buffer.from("__cookie__:ab").toString("base64")}`);
+    const env = s.json as { jsonrpc: string; id: number; method: string; params: unknown };
+    assert.deepEqual([env.jsonrpc, env.method, env.params, typeof env.id], ["2.0", "getinfo", [], "number"]);
+
+    assert.deepEqual(((await rpc.getBlock(5, 2)) as unknown as { params: unknown }).params, [5, 2]);
+    assert.deepEqual(((await rpc.getAddressTxs("dbx1x", { limit: 10 })) as unknown as { params: unknown }).params, { address: "dbx1x", limit: 10 });
+
+    await assert.rejects(rpc.sendRawTx("00"), (e: unknown) => e instanceof RpcError && e.code === -32001 && e.data === "fee too low");
+    await assert.rejects(rpc.call("nobody"), (e: unknown) => e instanceof HttpError && e.status === 401);
+
+    const b = await rpc.batch([{ method: "a" }, { method: "bad" }, { method: "c", params: [1] }]);
+    assert.deepEqual(b.map((x) => (x.ok ? x.result : x.error.code)), ["a", -32601, "c"]);
+    const sent = m.seen.at(-1)!.json as { id: number; params: unknown }[];
+    assert.equal(sent.length, 3);
+    assert.equal(new Set(sent.map((x) => x.id)).size, 3);
+    await assert.rejects(rpc.batch([]), RangeError);
+    await assert.rejects(rpc.batch(Array.from({ length: 51 }, () => ({ method: "x" }))), RangeError);
+  } finally {
+    await m.close();
+  }
+});
+
+test("rpc: cookie helper", () => {
+  const d = mkdtempSync(join(tmpdir(), "bxsdk-"));
+  const p = join(d, "node.cookie");
+  writeFileSync(p, "__cookie__:" + "ab".repeat(32) + "\n");
+  assert.deepEqual(readCookie(p), { user: "__cookie__", password: "ab".repeat(32) });
+  assert.ok(rpcFromCookie("http://127.0.0.1:1/", p) instanceof NodeRpc);
+  writeFileSync(p, "garbage");
+  assert.throws(() => readCookie(p));
+});
+
+test("rpc: websocket subscriptions", async () => {
+  let conn: WsConn | null = null;
+  let upgradeAuth: string | undefined;
+  const unsubscribed: string[] = [];
+  const m = await mock(() => ({ status: 405 }), (c, req) => {
+    conn = c;
+    upgradeAuth = req.headers.authorization;
+    let sub = 0;
+    c.onText = (t) => {
+      const r = JSON.parse(t) as { id: number; method: string; params: unknown[] };
+      if (r.method === "subscribe") {
+        const id = String(++sub);
+        if (r.params[0] === "newtip") c.send({ jsonrpc: "2.0", method: "subscription", params: { subscription: id, result: { id: "aa", height: 1, disconnected: 0 } } });
+        c.send({ jsonrpc: "2.0", id: r.id, result: id });
+        if (r.params[0] === "newtip") c.send({ jsonrpc: "2.0", method: "subscription", params: { subscription: id, result: { id: "bb", height: 2, disconnected: 1 } } });
+        if (String(r.params[0]).startsWith("addr:")) c.send({ jsonrpc: "2.0", method: "subscription", params: { subscription: id, result: { txid: "cc", height: 3 } } });
+      } else if (r.method === "unsubscribe") {
+        unsubscribed.push(String(r.params[0]));
+        c.send({ jsonrpc: "2.0", id: r.id, result: true });
+      } else if (r.method === "getinfo") {
+        c.send({ jsonrpc: "2.0", id: r.id, result: { height: 2 } });
+      } else c.send({ jsonrpc: "2.0", id: r.id, error: { code: -32601, message: "method not found" } });
+    };
+  });
+  try {
+    const rpc = new NodeRpc({ url: m.url + "/", user: "u", password: "p" });
+    const ws = await rpc.socket();
+    assert.equal(upgradeAuth, rpc.authorization);
+    const tips = await ws.subscribeTips();
+    const got: TipEvent[] = [];
+    for await (const e of tips) {
+      got.push(e);
+      if (got.length === 2) break;
+    }
+    assert.deepEqual(got.map((e) => e.height), [1, 2]);
+    assert.deepEqual(unsubscribed, ["1"]);
+    assert.deepEqual(await ws.call("getinfo"), { height: 2 });
+    await assert.rejects(ws.call("nope"), (e: unknown) => e instanceof RpcError && e.code === -32601);
+
+    const addr = await ws.subscribeAddress("dbx1abc");
+    const first: unknown[] = [];
+    const done = addr.forEach((e) => { first.push(e); });
+    await new Promise((r) => setTimeout(r, 20));
+    conn!.close(1008);
+    await done;
+    assert.deepEqual(first, [{ txid: "cc", height: 3 }]);
+    assert.equal((await ws.closed).code, 1008);
+    await assert.rejects(ws.call("getinfo"));
+    await ws.close();
+
+    const ws2 = await rpc.socket();
+    const s2 = await ws2.subscribeTxs();
+    const it = s2[Symbol.asyncIterator]();
+    const pending = it.next();
+    await ws2.close();
+    assert.deepEqual(await pending, { value: undefined, done: true });
+  } finally {
+    await m.close();
+  }
+});
+
+test("explorer", async () => {
+  const m = await mock((r) => {
+    if (r.url.startsWith("/api/tx/")) return { status: 404, json: { error: "not found" } };
+    if (r.url.startsWith("/api/address/bad")) return { status: 400, json: { error: "address is for another network" } };
+    if (r.url.startsWith("/api/search")) return r.url.includes("q=nothing") ? { status: 404, json: { error: "no match" } } : { json: { kind: "block", key: "5" } };
+    return { json: { url: r.url } };
+  });
+  try {
+    const ex = new Explorer({ url: m.url + "/" });
+    assert.deepEqual(await ex.blocks({ before: 10, limit: 5 }), { url: "/api/blocks?before=10&limit=5" } as unknown);
+    assert.deepEqual(await ex.stats(), { url: "/api/stats" } as unknown);
+    assert.deepEqual(await ex.block(3), { url: "/api/block/3" } as unknown);
+    assert.equal(await ex.tx("aa".repeat(48)), null);
+    await assert.rejects(ex.address("bad"), (e: unknown) => e instanceof HttpError && e.status === 400 && e.message.includes("another network"));
+    assert.equal(await ex.search("nothing"), null);
+    assert.deepEqual(await ex.search("5"), { kind: "block", key: "5" });
+    assert.equal(m.seen.every((s) => s.method === "GET"), true);
+  } finally {
+    await m.close();
+  }
+});
+
+test("client bridge", async () => {
+  let polls = 0;
+  const batch = (status: string) => ({ id: "batch_1", object: "batch", status, output_file_id: status === "completed" ? "file_out" : null, error_file_id: null });
+  const m = await mock((r) => {
+    if (r.headers.authorization !== "Bearer bx-key") return { status: 401, json: { error: { message: "invalid api key", type: "invalid_request_error", param: null, code: null } } };
+    if (r.method === "POST" && r.url === "/v1/files") return { json: { id: "file_in", object: "file", ctype: r.headers["content-type"], body: r.body } };
+    if (r.url === "/v1/batches" && r.method === "POST") return { json: { ...batch("validating"), req: r.json } };
+    if (r.url === "/v1/batches/batch_1") return { json: batch(++polls < 3 ? "in_progress" : "completed") };
+    if (r.url === "/v1/batches/batch_1/cancel") return { json: batch("cancelling") };
+    if (r.url === "/v1/files/file_out/content") return { raw: '{"custom_id":"a"}\n' };
+    if (r.url === "/v1/files/nope/content") return { status: 404, json: { error: { message: "no such file", type: "invalid_request_error", param: null, code: null } } };
+    return { status: 404, json: { error: { message: `no such route ${r.url}`, type: "x", param: null, code: null } } };
+  });
+  try {
+    const c = new BatchClient({ url: m.url, apiKey: "bx-key" });
+    const f = (await c.uploadFile('{"custom_id":"a"}\n')) as unknown as { ctype: string; body: string };
+    assert.match(f.ctype, /^multipart\/form-data; boundary=/);
+    assert.match(f.body, /name="purpose"\r\n\r\nbatch/);
+    assert.match(f.body, /filename="batch.jsonl"/);
+    const b = (await c.createBatch({ inputFileId: "file_in", maxPrice: 150_000_000n, metadata: { tag: "x" } })) as unknown as { req: unknown };
+    assert.deepEqual(b.req, { input_file_id: "file_in", endpoint: "/v1/chat/completions", completion_window: "24h", metadata: { tag: "x", max_price: "1.5" } });
+    const posts = () => m.seen.filter((s) => s.method === "POST" && s.url === "/v1/batches");
+    assert.equal(posts()[0]!.headers["idempotency-key"], undefined);
+    await c.createBatch({ inputFileId: "file_in", idempotencyKey: "order-42/retry-safe" });
+    assert.equal(posts()[1]!.headers["idempotency-key"], "order-42/retry-safe");
+    assert.equal(posts()[1]!.headers.authorization, "Bearer bx-key");
+    const done = await c.waitBatch("batch_1", { intervalMs: 1 });
+    assert.equal(done.status, "completed");
+    assert.equal(polls, 3);
+    assert.deepEqual(await c.results(done), { output: '{"custom_id":"a"}\n', errors: null });
+    assert.equal((await c.cancelBatch("batch_1")).status, "cancelling");
+    await assert.rejects(c.fileContent("nope"), (e: unknown) => e instanceof HttpError && e.status === 404 && e.message.includes("no such file"));
+    await assert.rejects(new BatchClient({ url: m.url, apiKey: "wrong" }).billing(), (e: unknown) => e instanceof HttpError && e.status === 401);
+  } finally {
+    await m.close();
+  }
+});

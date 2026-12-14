@@ -1,0 +1,20 @@
+{
+  "name": "bombyx-example-token-dapp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BRC-1 token flows through wallet signing with @bombyx/sdk",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "node dist/token-dapp.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@bombyx/sdk": "file:../../ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}
