@@ -96,6 +96,59 @@ test("payment checks change, fee, network and signature context", () => {
   s.close();
 });
 
+test("contract calls sign only the checked call with change to the signer", () => {
+  const s = deriveSigner(crypto.getRandomValues(new Uint8Array(64)), "dev");
+  const net = "bombyx-devnet";
+  const pay = (value: string, address: string): Output => ({ value, lock: { type: "pay", address } });
+  const spent = [pay("50000", s.owner), pay("7000", s.owner)];
+  const call = {
+    program: "ab".repeat(32),
+    accounts: [
+      { id: "01".repeat(32), writable: true },
+      { id: "02".repeat(32), writable: false },
+    ],
+    data: "03" + "00".repeat(8),
+    deposit: { account: 0, amount: "4000" },
+    fuel_limit: "20000",
+    fuel_price: "1",
+  };
+  const prepare = (change: string, data = call.data) => {
+    const tx: Tx = {
+      kind: "call",
+      funding: spent.map((_, i) => ({ policy: s.policy, txid: "42".repeat(48), index: i, signature: "00".repeat(4627) })),
+      call: { ...call, data },
+      outputs: [pay("30000", change)],
+    };
+    return { tx_hex: toHex(encodeTx(tx)), txid: txid(tx), spent_hex: spent.map((o) => toHex(encodeOutput(o))) };
+  };
+  const intent = {
+    program: call.program,
+    accounts: call.accounts,
+    data: call.data,
+    deposit: { account: 0, amount: 4000n },
+    fuel_limit: 20000n,
+    fuel_price: 1n,
+    maxFee: 23000n,
+  };
+  assert.throws(() => s.signCall(net, prepare("66".repeat(32)), intent), /change/i);
+  assert.throws(() => s.signCall(net, prepare(s.owner, "04"), intent), /intent/);
+  assert.throws(() => s.signCall(net, prepare(s.owner), { ...intent, maxFee: 22999n }), /fee/);
+  assert.throws(() => s.signCall(net, prepare(s.owner), { ...intent, deposit: null }), /deposit/);
+  assert.throws(() => s.signCall("bombyx-mainnet", prepare(s.owner), intent));
+  const signed = s.signCall(net, prepare(s.owner), intent);
+  const tx = decodeTx(signed.tx_hex);
+  assert.equal(signed.txid, txid(tx));
+  for (const [i, input] of signedInputs(tx).entries())
+    assert.ok(
+      "signature" in input &&
+        ml_dsa87.verify(fromHex(input.signature), sighash(chainId(net), tx, spent, i), fromHex(input.policy).subarray(2), {
+          context: utf8("bombyx/v1/ml-dsa-87"),
+        }),
+    );
+  s.close();
+  assert.throws(() => s.signCall(net, prepare(s.owner), intent));
+});
+
 test("message digests match the independent Rust framing vectors", () => {
   const digest = (site: string, text: string) => toHex(messageDigest("bombyx-devnet", site, text));
   const origin = "https://xn--bcher-kva.example";
