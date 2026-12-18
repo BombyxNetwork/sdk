@@ -1,12 +1,12 @@
 # @bombyx/sdk
 
-Bombyx TypeScript SDK (ESM, Node ≥ 20.19 / browsers). The main entry uses `@noble/hashes`. The separate signer imports `@noble/post-quantum` and `@scure/bip39`.
+Bombyx TypeScript SDK for Node.js 20.19 or later and browsers, published as ES modules with type declarations. The main entry uses `@noble/hashes`. The separate signer imports `@noble/post-quantum` and `@scure/bip39`.
 
 ```sh
-# Not published on npm. Use it from this repository:
-cd ts && npm ci && npm run build   # Output goes to dist/; other packages depend on "file:../sdk/ts"
-npm test        # Build, then test canonical vectors and networking modules
+npm install @bombyx/sdk
 ```
+
+Read the [SDK guide](https://developers.bombyx.network/sdks) and the [API reference](https://developers.bombyx.network/reference/sdk-typescript).
 
 ## Modules
 
@@ -23,15 +23,11 @@ Amounts are `bigint` atoms (or decimal strings), never floating point. `formatBo
 
 ## Local signing for wallets
 
-Only import `@bombyx/sdk/signing` in the wallet context. The entry provides 24-word recovery and ML-DSA-87 signing. Clear the returned entropy and seed after use, and close the signer on lock. Browser apps should request signatures from a wallet.
+Only import `@bombyx/sdk/signing` in a trusted wallet context. Browser apps should request signatures from a wallet. The entry provides 24-word recovery with `recoveryWords` and `recover`, and ML-DSA-87 signing with `deriveSigner`. The default account and address indexes are zero. Call `close()` after use or on lock, and wipe the returned entropy and seed buffers. JavaScript cannot guarantee erasure of strings or intermediate copies.
 
-Use `verifyMessage(expectedNetwork, expectedOrigin, exactText, expectedAddress, proof)` with independently chosen values. Include a single-use challenge in the text. The digest binds the chain ID, canonical origin and unnormalized UTF-8 text with little-endian byte lengths. Messages use the separate `bombyx/v1/dapp-message/ml-dsa-87` context. The Rust digest fixture in [message-vector.rs](test/message-vector.rs) uses the existing primitives crate. Run it against a release build of the node from this directory.
+`signPayment` checks an explicit recipient, amount and maximum fee. The caller must obtain the ordered spent outputs from its configured node and confirm the chain name. Payment signatures use the chain sighash and ML-DSA-87 context.
 
-```sh
-deps=../bombyx/chain/target/release/deps
-rustc --edition=2021 test/message-vector.rs -L dependency="$deps" --extern bombyx_primitives="$(ls "$deps"/libbombyx_primitives-*.rlib | head -1)" -o /tmp/bombyx-message-vector
-/tmp/bombyx-message-vector
-```
+Use `verifyMessage(expectedNetwork, expectedOrigin, exactText, expectedAddress, proof)` with independently chosen values. Include a single-use challenge in the text. The digest binds the chain ID, canonical origin and unnormalized UTF-8 text with little-endian byte lengths. Messages use the separate `bombyx/v1/dapp-message/ml-dsa-87` context. The tests check these digests against an [independent Rust fixture](https://github.com/BombyxNetwork/sdk/blob/main/ts/test/message-vector.rs).
 
 ## Remote wallet checks
 
@@ -82,8 +78,16 @@ To avoid creating a batch twice, pass `createBatch({ inputFileId, idempotencyKey
 
 Browsers cannot set the WebSocket `Authorization` header. Supply your own connection through `rpc.socket({ connect })`, for example through a same-origin reverse proxy.
 
-## Local signing
+## Develop
 
-Import `recoveryWords`, `recover`, and `deriveSigner` from `@bombyx/sdk/signing` only in a trusted wallet context. The default account and address indexes are zero. Call `close()` after use and wipe the entropy and seed buffers. JavaScript cannot guarantee erasure of strings or intermediate copies.
+Clone the [sdk repository](https://github.com/BombyxNetwork/sdk) with submodules. The tests check every encoder byte for byte against the canonical vectors in the `bombyx` submodule.
 
-`signPayment` checks an explicit recipient, amount and maximum fee. The caller must obtain the ordered spent outputs from its configured node and confirm the chain name. Payment signatures use the chain sighash and ML-DSA-87 context. Application messages use a separate proposed domain, `bombyx/v1/dapp-message`, followed by the 48-byte chain ID, the origin and the message. Each UTF-8 string is prefixed by its byte length as a little-endian u32. Relying parties must issue and consume a fresh challenge. Use `verifyMessage` and check the returned policy against the expected address.
+```sh
+git clone --recurse-submodules https://github.com/BombyxNetwork/sdk.git
+cd sdk/ts
+npm ci && npm test
+```
+
+## License
+
+Licensed under the Apache License 2.0.

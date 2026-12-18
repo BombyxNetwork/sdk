@@ -1,17 +1,31 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "bombyx"
 version = "0.1.0"
 description = "Bombyx client SDK: address, transaction codec, order authorizations, contract IDL, node RPC and wallet bridge"
-license = { text = "Apache-2.0" }
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Bombyx Labs", email = "dev@bombyx.network" }]
 requires-python = ">=3.10"
+keywords = ["bombyx", "blockchain", "post-quantum", "sdk"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
 dependencies = []
 
 [project.optional-dependencies]
 openai = ["openai>=1.0"]
+
+[project.urls]
+Homepage = "https://developers.bombyx.network/sdks"
+Documentation = "https://developers.bombyx.network/reference/sdk-python"
+Source = "https://github.com/BombyxNetwork/sdk"
+Issues = "https://github.com/BombyxNetwork/sdk/issues"
 
 [tool.setuptools]
 packages = ["bombyx"]

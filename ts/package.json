@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "description": "Bombyx client SDK: address, transaction codec, order authorizations, contract IDL, node RPC and wallet bridge",
   "license": "Apache-2.0",
+  "author": "Bombyx Labs <dev@bombyx.network>",
+  "homepage": "https://developers.bombyx.network/sdks",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BombyxNetwork/sdk.git",
+    "directory": "ts"
+  },
+  "bugs": "https://github.com/BombyxNetwork/sdk/issues",
+  "keywords": ["bombyx", "blockchain", "post-quantum", "ml-dsa", "sdk"],
+  "sideEffects": false,
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
@@ -21,14 +31,16 @@
     }
   },
   "files": [
-    "dist/src"
+    "dist/src",
+    "src"
   ],
   "engines": {
     "node": ">=20.19.0"
   },
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/test/*.test.js"
+    "test": "tsc -p . && node --test dist/test/*.test.js",
+    "prepack": "rm -rf dist && tsc -p ."
   },
   "dependencies": {
     "@noble/hashes": "^2.0.0",

@@ -3,18 +3,20 @@
 Requires Python ≥ 3.10 and **only the standard library** at runtime. `openai` is an optional extra.
 
 ```bash
-pip install -e python            # Base package
-pip install -e 'python[openai]'  # Also install the official openai package, for openai_compat
+pip install bombyx            # Base package
+pip install 'bombyx[openai]'  # Also install the official openai package, for openai_compat
 ```
+
+Read the [SDK guide](https://developers.bombyx.network/sdks) and the [API reference](https://developers.bombyx.network/reference/sdk-python).
 
 ## Modules
 
 | Category | Module | Purpose |
 |---|---|---|
-| Core (checked byte for byte against `chain/vectors`) | `address` `tx` `auth` `contract` `verify` | Addresses/Bech32m, transaction encoding and txid, order authorization files, contract IDL, intent checks |
-| Network | `rpc.NodeRpc` | Node JSON-RPC 2.0 (`docs/en/specs/node-rpc.md`): all methods, batches (≤ 50), WebSocket subscriptions |
-| | `explorer.Explorer` | Read-only explorer API (`docs/en/specs/explorer-api.md` §3) |
-| | `wallet.Wallet` | Local wallet `bombyxd wallet serve` (`docs/en/specs/wallet-api.md`) |
+| Core (checked byte for byte against the canonical vectors) | `address` `tx` `auth` `contract` `verify` | Addresses/Bech32m, transaction encoding and txid, order authorization files, contract IDL, intent checks |
+| Network | `rpc.NodeRpc` | [Node JSON-RPC 2.0](https://developers.bombyx.network/specs/node-rpc): all methods, batches (≤ 50), WebSocket subscriptions |
+| | `explorer.Explorer` | Read-only [explorer API](https://developers.bombyx.network/specs/explorer-api) |
+| | `wallet.Wallet` | Local wallet `bombyxd wallet serve` ([wallet API](https://developers.bombyx.network/specs/wallet-api)) |
 | | `client.BatchClient`, `openai_compat.openai_client` | Client bridge `bombyx-client serve` (compatible with OpenAI Batch) |
 
 Amounts are integer atoms, or decimal strings returned unchanged by the API. They never use floating point. `format_bomx(atoms)` converts atoms to BOMX text
@@ -64,8 +66,16 @@ oa = b.openai_client("http://127.0.0.1:8090", api_key="bx-…")  # Requires the 
 
 To avoid creating a batch twice, pass `create_batch(..., idempotency_key="…")`, which sends the `Idempotency-Key` header. The SDK does not generate a key. Reuse the same key when retrying the same logical request. The same key with different parameters returns 409.
 
-## Tests
+## Develop
+
+Clone the [sdk repository](https://github.com/BombyxNetwork/sdk) with submodules. The tests check every encoder byte for byte against the canonical vectors in the `bombyx` submodule.
 
 ```bash
-cd python && python3 -m unittest discover -s tests
+git clone --recurse-submodules https://github.com/BombyxNetwork/sdk.git
+cd sdk/python
+python3 -m unittest discover -s tests
 ```
+
+## License
+
+Licensed under the Apache License 2.0.

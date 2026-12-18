@@ -8,15 +8,24 @@ TypeScript and Python libraries for Bombyx: addresses, canonical transaction enc
 | [python](python/) | `bombyx` for Python 3.10 and later |
 | [examples](examples/) | Example applications |
 
-Clone with submodules. The tests check both SDKs byte for byte against the canonical vectors in the [bombyx](https://github.com/BombyxNetwork/bombyx) repository.
+Install from [npm](https://www.npmjs.com/package/@bombyx/sdk) or [PyPI](https://pypi.org/project/bombyx/).
+
+```sh
+npm install @bombyx/sdk
+pip install bombyx
+```
+
+To develop the SDKs, clone with submodules. The tests check both SDKs byte for byte against the canonical vectors in the [bombyx](https://github.com/BombyxNetwork/bombyx) repository.
 
 ```sh
 git clone --recurse-submodules https://github.com/BombyxNetwork/sdk.git
-cd sdk/ts && npm ci && npm test
-cd ../python && pip install -e . && python -m unittest discover -s tests
+cd sdk/ts
+npm ci && npm test
+cd ../python
+python -m unittest discover -s tests
 ```
 
-Read the [SDK guide](https://docs.bombyx.network/guides/sdk) and the [TypeScript](https://docs.bombyx.network/reference/sdk-typescript) and [Python](https://docs.bombyx.network/reference/sdk-python) references.
+Read the [SDK guide](https://developers.bombyx.network/sdks) and the [TypeScript](https://developers.bombyx.network/reference/sdk-typescript) and [Python](https://developers.bombyx.network/reference/sdk-python) references.
 
 ## License
 
