@@ -129,6 +129,8 @@ class Vectors(Base):
             self.rejects(lambda: b.encode_instruction(idl, c["instruction"], c["args"]), why[c["why"]])
         for c in f["events"]:
             self.assertEqual(b.decode_event(idl, bytes.fromhex(c["log"])), c["event"])
+        for c in f["accounts"]:
+            self.assertEqual(b.decode_account(idl, bytes.fromhex(c["data"])), c["account"])
         self.assertEqual(b.loader_id(), f["ids"]["loader"])
         for p in f["ids"]["program_meta"]:
             self.assertEqual(b.program_meta_id(p["program"]), p["id"])
@@ -148,7 +150,13 @@ class Vectors(Base):
             self.assertEqual(b.pda(p["program"], seeds), p["id"])
         ix = next(c for c in f["encode"] if c["instruction"] == "transfer")
         self.assertEqual(b.encode_instruction(idl, "transfer", {"amount": int(ix["args"]["amount"])}).hex(), ix["data"])
-        self.rejects(lambda: b.parse_idl(f["idl"].replace('"bombyx_idl":1', '"bombyx_idl":2')), "idl")
+        self.rejects(lambda: b.parse_idl(f["idl"].replace('"bombyx_idl":2', '"bombyx_idl":3')), "idl")
+        self.rejects(lambda: b.parse_idl(f["idl"].replace('"bombyx_idl":2', '"bombyx_idl":1')), "idl")
+        self.rejects(lambda: b.parse_idl(f["idl"].replace('"tag":77', '"tag":256')), "idl")
+        v1 = json.loads(f["idl"])
+        v1["bombyx_idl"] = 1
+        del v1["accounts"]
+        self.assertEqual(b.parse_idl(json.dumps(v1)).accounts, [])
 
 
 class Strict(Base):

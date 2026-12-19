@@ -159,6 +159,17 @@ class Rpc(unittest.TestCase):
         self.assertEqual(cm.exception.status, 401)
 
 
+class RpcUrl(unittest.TestCase):
+    def test_https_and_default_ports(self):
+        r = b.NodeRpc("https://rpc.example.org")
+        self.assertEqual((r.tls, r.host, r.port), (True, "rpc.example.org", 443))
+        r = b.NodeRpc("http://127.0.0.1")
+        self.assertEqual((r.tls, r.port), (False, 80))
+        self.assertEqual(b.NodeRpc("https://h:8443/").port, 8443)
+        with self.assertRaises(ValueError):
+            b.NodeRpc("ws://h:1")
+
+
 class WebSocket(unittest.TestCase):
     def serve(self, ws):
         self.done = threading.Event()
@@ -580,3 +591,29 @@ class ReviewDecisions(unittest.TestCase):
                 c.accept_batch("b1", {"order": "x"})
         finally:
             srv.close()
+
+
+class FetchAccount(unittest.TestCase):
+    def test_decodes_with_registered_idl(self):
+        from pathlib import Path
+        idl_text = json.loads((Path(__file__).resolve().parents[3] / "chain/vectors/idl.json").read_text())["idl"]
+        prog, acct = "11" * 32, "22" * 32
+        meta = b.program_meta_id(prog)
+        holder = "41" + "05" * 32 + "06" * 32 + "5802000000000000"
+
+        def app(h, method, path, body):
+            req = json.loads(body)
+            i = req["params"]["id"]
+            res = ({"id": i, "owner": b.loader_id(), "balance": "0", "executable": False,
+                    "data_hex": "00" * 33 + idl_text.encode().hex()} if i == meta
+                   else {"id": i, "owner": prog, "balance": "1", "executable": False, "data_hex": holder} if i == acct
+                   else None)
+            return 200, {"jsonrpc": "2.0", "id": req["id"], "result": res}, "application/json"
+
+        s = Server(app)
+        self.addCleanup(s.close)
+        rpc = b.NodeRpc(s.url)
+        self.assertEqual(rpc.fetch_account(acct)["state"],
+                         {"name": "TokenAccount", "fields": [["mint", "05" * 32], ["owner", "06" * 32], ["amount", "600"]]})
+        self.assertIsNone(rpc.fetch_account("33" * 32))
+        self.assertIsNone(rpc.program_idl("44" * 32))

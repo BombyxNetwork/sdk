@@ -9,6 +9,7 @@ import itertools
 import json
 import os
 import socket
+import ssl
 import urllib.parse
 from collections import deque
 
@@ -101,7 +102,7 @@ class NodeRpc:
         """Configure a node RPC client without connecting.
 
         Args:
-            url: HTTP endpoint; HTTPS is not supported.
+            url: HTTP or HTTPS endpoint.
             user: Optional HTTP Basic authentication username.
             password: Password paired with user.
             cookie_file: Optional credential file, mutually exclusive with user/password.
@@ -118,9 +119,10 @@ class NodeRpc:
             user, password = read_cookie(cookie_file)
         self.url = url.rstrip("/") + "/"
         u = urllib.parse.urlsplit(self.url)
-        if u.scheme != "http" or not u.hostname:
-            raise ValueError("url must be http://host:port")
-        self.host, self.port = u.hostname, u.port or 80
+        if u.scheme not in ("http", "https") or not u.hostname:
+            raise ValueError("url must be http(s)://host[:port]")
+        self.tls = u.scheme == "https"
+        self.host, self.port = u.hostname, u.port or (443 if self.tls else 80)
         self.timeout = timeout
         self._auth = ("Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()) if user is not None else None
         self._ids = itertools.count(1)
@@ -205,7 +207,7 @@ class NodeRpc:
             ApiError: The server refuses the WebSocket upgrade.
             WsClosed: The opening handshake is invalid.
             OSError: Connecting or completing the handshake fails or times out."""
-        return RpcSocket(self.host, self.port, self._auth, self.timeout, timeout)
+        return RpcSocket(self.host, self.port, self._auth, self.timeout, timeout, self.tls)
 
     def subscribe(self, topic: str, timeout: float | None = None) -> "Subscription":
         """Open a dedicated WebSocket and subscribe to a topic.
@@ -541,6 +543,52 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getaccount", _p(id=id))
+
+    def program_idl(self, program: str):
+        """Fetch the IDL registered for a program.
+
+        Args:
+            program: Program ID as 64 hexadecimal digits.
+
+        Returns:
+            The parsed Idl, or None if the program has no registered IDL.
+
+        Raises:
+            BombyxError: The registered IDL is invalid."""
+        from .contract import parse_idl, program_meta_id
+        meta = self.getaccount(program_meta_id(program))
+        if meta is None:
+            return None
+        data = bytes.fromhex(meta["data_hex"])
+        if len(data) <= 33:
+            return None
+        try:
+            text = data[33:].decode()
+        except UnicodeDecodeError:
+            fail("idl", "registered IDL is not UTF-8")
+        return parse_idl(text)
+
+    def fetch_account(self, id: str, idl=None):
+        """Fetch an account and decode its data with the owning program's IDL.
+
+        Args:
+            id: Account ID as 64 hexadecimal digits.
+            idl: Idl to decode with; defaults to the one registered for the owner.
+
+        Returns:
+            The getaccount result with ``state`` set to the decoded data (None when no
+            layout matches), or None if the account does not exist.
+
+        Example::
+
+            counter = rpc.fetch_account(counter_id)
+            print(counter["state"]["fields"])  # [["owner", "…"], ["value", "5"]]"""
+        from .contract import decode_account
+        a = self.getaccount(id)
+        if a is None:
+            return None
+        i = None if a["executable"] else idl or self.program_idl(a["owner"])
+        return {**a, "state": decode_account(i, bytes.fromhex(a["data_hex"])) if i else None}
     def getreceipts(self, block_id: str):
         """Fetch contract execution receipts for a best-chain block.
 
@@ -731,12 +779,18 @@ class WebSocket:
     """Minimal client: text messages (including fragments), automatic pong, closing handshake. Rejects masked server frames and messages over 8 MiB (1009)."""
 
     def __init__(self, host: str, port: int, path: str = "/", headers: dict | None = None,
-                 connect_timeout: float = 10.0, timeout: float | None = None):
+                 connect_timeout: float = 10.0, timeout: float | None = None, tls: bool = False):
         self.sock = socket.create_connection((host, port), connect_timeout)
+        if tls:
+            try:
+                self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=host)
+            except BaseException:
+                self.sock.close()
+                raise
         self.closed = False
         try:
             key = base64.b64encode(os.urandom(16)).decode()
-            lines = [f"GET {path} HTTP/1.1", f"Host: {host}:{port}", "Upgrade: websocket", "Connection: Upgrade",
+            lines = [f"GET {path} HTTP/1.1", f"Host: {host}" + ("" if port == (443 if tls else 80) else f":{port}"), "Upgrade: websocket", "Connection: Upgrade",
                      f"Sec-WebSocket-Key: {key}", "Sec-WebSocket-Version: 13"]
             lines += [f"{k}: {v}" for k, v in (headers or {}).items()]
             self.sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
@@ -851,7 +905,7 @@ class RpcSocket:
         ws: Underlying WebSocket transport, closed by close()."""
 
     def __init__(self, host: str, port: int, auth: str | None, connect_timeout: float = 10.0,
-                 timeout: float | None = None):
+                 timeout: float | None = None, tls: bool = False):
         """Connect to the node and complete the WebSocket handshake.
 
         Args:
@@ -860,12 +914,13 @@ class RpcSocket:
             auth: Complete Authorization header value, or None.
             connect_timeout: Connection and handshake timeout in seconds.
             timeout: Subsequent read timeout in seconds; None waits indefinitely.
+            tls: Connect with TLS (wss).
 
         Raises:
             ApiError: The node refuses the WebSocket upgrade.
             WsClosed: The opening handshake is invalid.
             OSError: The connection or handshake fails or times out."""
-        self.ws = WebSocket(host, port, "/", {"Authorization": auth} if auth else None, connect_timeout, timeout)
+        self.ws = WebSocket(host, port, "/", {"Authorization": auth} if auth else None, connect_timeout, timeout, tls)
         self._ids = itertools.count(1)
         self._queue: deque = deque()
 

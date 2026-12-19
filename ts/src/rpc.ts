@@ -1,5 +1,7 @@
 import { type Fetch, type Json, basicAuth, requestJson } from "./http.js";
 import type { Hex32, Hex48, U64 } from "./tx.js";
+import { type DecodedAccount, type Idl, decodeAccount, parseIdl, programMetaId } from "./contract.js";
+import { fail, fromHex } from "./bytes.js";
 
 /** Reports a JSON-RPC error returned by the node or detected in a response envelope. */
 export class RpcError extends Error {
@@ -466,10 +468,10 @@ export type BlockRef = number | Hex48;
  export interface RpcOptions {
   /** Node RPC HTTP endpoint URL. */
   url: string;
-  /** Basic authentication username. */
-  user: string;
-  /** Basic authentication password. */
-  password: string;
+  /** Basic authentication username; omit for public endpoints. */
+  user?: string;
+  /** Basic authentication password, given together with `user`. */
+  password?: string;
   /** Optional fetch-compatible transport; defaults to global fetch. */
   fetch?: Fetch;
 }
@@ -510,13 +512,14 @@ export class NodeRpc {
    */
   constructor(o: RpcOptions) {
     this.url = o.url;
-    this.auth = basicAuth(o.user, o.password);
+    if ((o.user === undefined) !== (o.password === undefined)) fail("argument", "give user and password together");
+    this.auth = o.user === undefined ? "" : basicAuth(o.user, o.password!);
     this.f = o.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
   /**
    * Returns the Basic authorization header value for an authenticated WebSocket upgrade.
-   * @returns The complete Basic header value.
+   * @returns The complete Basic header value, or an empty string without credentials.
    */
   get authorization(): string {
     return this.auth;
@@ -525,7 +528,7 @@ export class NodeRpc {
   private async post(body: Json): Promise<unknown> {
     const { body: res } = await requestJson(this.f, this.url, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: this.auth },
+      headers: { "content-type": "application/json", ...(this.auth ? { authorization: this.auth } : {}) },
       body: JSON.stringify(body),
     });
     return res;
@@ -773,6 +776,42 @@ export class NodeRpc {
    * @throws RpcError if the node reports an RPC error or the response envelope is invalid.
    */
   getAccount(id: Hex32): Promise<AccountInfo | null> { return this.call("getaccount", [id]); }
+  /**
+   * Reads the IDL registered for a program.
+   * @param program - Program ID as 64 hexadecimal digits.
+   * @returns The parsed IDL, or null if the program has no registered IDL.
+   * @throws BombyxError with code `idl` if the registered IDL is invalid.
+   */
+  async programIdl(program: Hex32): Promise<Idl | null> {
+    const meta = await this.getAccount(programMetaId(program));
+    if (!meta) return null;
+    const data = fromHex(meta.data_hex);
+    if (data.length <= 33) return null;
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(33));
+    } catch {
+      return fail("idl", "registered IDL is not UTF-8");
+    }
+    return parseIdl(text);
+  }
+  /**
+   * Reads a contract account and decodes its data with the owning program's IDL.
+   * @param id - Account ID as 64 hexadecimal digits.
+   * @param idl - IDL to decode with; defaults to the one registered for the account's owner.
+   * @returns The account with `state` set to the decoded data, or null if absent. `state` is null when no layout matches.
+   * @example
+   * ```ts
+   * const counter = await rpc.fetchAccount(counterId);
+   * console.log(counter?.state?.fields); // [["owner", "…"], ["value", "5"]]
+   * ```
+   */
+  async fetchAccount(id: Hex32, idl?: Idl): Promise<(AccountInfo & { state: DecodedAccount | null }) | null> {
+    const a = await this.getAccount(id);
+    if (!a) return null;
+    const i = a.executable ? null : idl ?? (await this.programIdl(a.owner));
+    return { ...a, state: i ? decodeAccount(i, fromHex(a.data_hex)) : null };
+  }
   /**
    * Reads contract execution receipts for a block.
    * @param blockId - Block ID as 96 hexadecimal digits.
@@ -1053,7 +1092,7 @@ export class RpcSocket {
       ((u: string, a: string): WebSocketLike => {
         const Ctor = (globalThis as unknown as { WebSocket?: new (u: string, o: unknown) => WebSocketLike }).WebSocket;
         if (!Ctor) throw new Error("no global WebSocket; pass SocketOptions.connect");
-        return new Ctor(u, { headers: { authorization: a } });
+        return new Ctor(u, a ? { headers: { authorization: a } } : undefined);
       });
     const ws = make(url, authorization);
     const s = new RpcSocket(ws);

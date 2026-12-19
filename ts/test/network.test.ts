@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  BatchClient, BombyxError, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, parseBomx, type TipEvent,
+  BatchClient, BombyxError, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, loaderId, parseBomx, programMetaId, type TipEvent,
 } from "../src/index.js";
 import { readCookie, rpcFromCookie } from "../src/node.js";
 import { mock, type WsConn } from "./mock.js";
@@ -191,6 +191,30 @@ test("client bridge", async () => {
     assert.equal((await c.cancelBatch("batch_1")).status, "cancelling");
     await assert.rejects(c.fileContent("nope"), (e: unknown) => e instanceof HttpError && e.status === 404 && e.message.includes("no such file"));
     await assert.rejects(new BatchClient({ url: m.url, apiKey: "wrong" }).billing(), (e: unknown) => e instanceof HttpError && e.status === 401);
+  } finally {
+    await m.close();
+  }
+});
+
+test("fetchAccount decodes with the registered IDL", async () => {
+  const idlText = JSON.parse(readFileSync(new URL("../../../../chain/vectors/idl.json", import.meta.url), "utf8")).idl as string;
+  const prog = "11".repeat(32);
+  const meta = programMetaId(prog);
+  const holder = "41" + "05".repeat(32) + "06".repeat(32) + "5802000000000000";
+  const m = await mock((r) => {
+    const req = r.json as { id: number; params: [string] };
+    const id = req.params[0];
+    const result = id === meta
+      ? { id, owner: loaderId(), balance: "0", executable: false, data_hex: "00" + "00".repeat(32) + Buffer.from(idlText).toString("hex") }
+      : id === "22".repeat(32) ? { id, owner: prog, balance: "1", executable: false, data_hex: holder } : null;
+    return { json: { jsonrpc: "2.0", id: req.id, result } };
+  });
+  try {
+    const rpc = new NodeRpc({ url: m.url + "/" });
+    const a = await rpc.fetchAccount("22".repeat(32));
+    assert.deepEqual(a?.state, { name: "TokenAccount", fields: [["mint", "05".repeat(32)], ["owner", "06".repeat(32)], ["amount", "600"]] });
+    assert.equal(await rpc.fetchAccount("33".repeat(32)), null);
+    assert.equal((await rpc.programIdl("44".repeat(32))), null);
   } finally {
     await m.close();
   }

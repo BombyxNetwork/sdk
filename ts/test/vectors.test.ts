@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   BombyxError, NETWORKS, NETWORK_NAME, Tag, addressFromText, addressOfPolicy, addressToText, authMessage, authSigner,
-  chainId, decode, decodeAuth, decodeEvent, decodeOutput, decodeSeeds, decodeTerms, decodeTx, encode, encodeAuth,
+  chainId, decode, decodeAccount, decodeAuth, decodeEvent, decodeOutput, decodeSeeds, decodeTerms, decodeTx, encode, encodeAuth,
   encodeInstruction, encodeOutput, encodeStripped, encodeTerms, encodeTx, formatAuthFile, fromHex, loaderId, deployDeposit, minBalance, programMetaId, LOCK,
   networkOf, orderId, parseAuthFile, parseIdl, pda, programId, sighash, taggedHash, taggedHash32, toHex, txid, utf8, wtxid,
   type AuthKind, type Network, type Tx,
@@ -143,6 +143,7 @@ test("idl.json", () => {
   };
   for (const c of f.invalid) rejects(() => encodeInstruction(idl, c.instruction, c.args), why[c.why]);
   for (const c of f.events) assert.deepEqual(decodeEvent(idl, fromHex(c.log)), c.event);
+  for (const c of f.accounts) assert.deepEqual(decodeAccount(idl, fromHex(c.data)), c.account);
   assert.equal(loaderId(), f.ids.loader);
   for (const p of f.ids.program_meta) assert.equal(programMetaId(p.program), p.id);
   for (const c of f.deposits.account) assert.equal(minBalance(c.data_len), BigInt(c.atoms));
@@ -157,7 +158,11 @@ test("idl.json", () => {
   }
   const ix = f.encode.find((c: { instruction: string }) => c.instruction === "transfer");
   assert.equal(toHex(encodeInstruction(idl, "transfer", { amount: BigInt(ix.args.amount) })), ix.data);
-  rejects(() => parseIdl(f.idl.replace('"bombyx_idl":1', '"bombyx_idl":2')), "idl");
+  rejects(() => parseIdl(f.idl.replace('"bombyx_idl":2', '"bombyx_idl":3')), "idl");
+  rejects(() => parseIdl(f.idl.replace('"bombyx_idl":2', '"bombyx_idl":1')), "idl");
+  rejects(() => parseIdl(f.idl.replace('"tag":77', '"tag":256')), "idl");
+  const v1 = f.idl.replace('"bombyx_idl":2', '"bombyx_idl":1').replace(/,"accounts":\[\{"name":"Mint".*?\}\]\}\](?=,"events")/, "");
+  assert.deepEqual(parseIdl(v1).accounts, []);
   rejects(() => decodeSeeds(Uint8Array.of(1, 33, ...new Uint8Array(33))), "size");
   assert.equal(toHex(utf8("EVT")), "455654");
 });

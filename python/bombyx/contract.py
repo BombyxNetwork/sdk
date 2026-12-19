@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, field
 
 from ._bytes import Tag, fail, from_hex, le, tagged_hash32
 from .address import parse_address
@@ -90,18 +91,22 @@ class Idl:
         events: Event dictionaries with ``name``, hexadecimal ``topic``, and
             ``fields`` (name, IdlType pairs).
         errors: Program error dictionaries with ``name`` and integer ``code``.
+        accounts: State dictionaries with ``name``, ``tag`` (int or None),
+            ``trailing``, and ``fields`` (name, IdlType pairs); empty for format 1.
 
     Attributes:
         name: Contract package name.
         version: Contract package version.
         instructions: Instructions and their account and argument definitions.
         events: Event topics and ordered field definitions.
-        errors: Named program error codes."""
+        errors: Named program error codes.
+        accounts: Account data layouts declared with ``#[state]``."""
     name: str
     version: str
     instructions: list
     events: list
     errors: list
+    accounts: list = field(default_factory=list)
 
     def error_name(self, code: int) -> str | None:
         """Find the first named program error with the given code.
@@ -174,7 +179,7 @@ def _int(v) -> bool:
 
 
 def parse_idl(text: str) -> Idl:
-    """Parse and validate a version 1 contract IDL JSON document.
+    """Parse and validate a contract IDL JSON document in format 1 or 2.
 
     Args:
         text: UTF-8 JSON text of at most 16 KiB, with the exact required keys.
@@ -191,10 +196,10 @@ def parse_idl(text: str) -> Idl:
         from bombyx import encode_instruction, parse_idl
 
         idl = parse_idl('''{
-            "bombyx_idl": 1, "name": "counter", "version": "1.0.0",
+            "bombyx_idl": 2, "name": "counter", "version": "1.0.0",
             "instructions": [{"tag": 0, "name": "increment", "accounts": [],
                               "args": [{"name": "amount", "type": "u64"}]}],
-            "events": [], "errors": []
+            "accounts": [], "events": [], "errors": []
         }''')
         data = encode_instruction(idl, "increment", {"amount": "1"})"""
     if len(text.encode()) > _MAX_LEN:
@@ -203,9 +208,11 @@ def parse_idl(text: str) -> Idl:
         v = json.loads(text)
     except ValueError as e:
         fail("idl", f"IDL JSON: {e}")
-    m = _obj(v, ("bombyx_idl", "name", "version", "instructions", "events", "errors"), "idl")
-    if not _int(m["bombyx_idl"]) or m["bombyx_idl"] != 1:
-        fail("idl", f"unsupported IDL format version {m['bombyx_idl']!r}")
+    fmt = v.get("bombyx_idl") if isinstance(v, dict) else None
+    if not _int(fmt) or fmt not in (1, 2):
+        fail("idl", f"unsupported IDL format version {fmt!r}")
+    m = _obj(v, ("bombyx_idl", "name", "version", "instructions") + (("accounts",) if fmt == 2 else ())
+             + ("events", "errors"), "idl")
     if not _pkg(m["name"]) or not _pkg(m["version"]):
         fail("idl", "invalid package name or version")
     ixs = []
@@ -223,6 +230,16 @@ def parse_idl(text: str) -> Idl:
         ixs.append({"tag": o["tag"], "name": _name(o, "instruction"), "accounts": accts, "args": args})
     _unique([i["name"] for i in ixs], "instructions")
     _unique([i["tag"] for i in ixs], "instruction tags")
+    states = []
+    for a in (_arr(m, "accounts", "idl") if fmt == 2 else []):
+        o = _obj(a, ("name", "tag", "trailing", "fields"), "state")
+        n = _name(o, "state")
+        if o["tag"] is not None and (not _int(o["tag"]) or not 0 <= o["tag"] <= 255):
+            fail("idl", f"state {n}: tag must be null or 0..=255")
+        fs = _fields(_arr(o, "fields", "state"), "state field")
+        _unique([x for x, _ in fs], "state fields")
+        states.append({"name": n, "tag": o["tag"], "trailing": _bool(o, "trailing", "state"), "fields": fs})
+    _unique([x["name"] for x in states], "accounts")
     events = []
     for e in _arr(m, "events", "idl"):
         o = _obj(e, ("name", "topic", "fields"), "event")
@@ -248,7 +265,7 @@ def parse_idl(text: str) -> Idl:
         errors.append({"name": _name(o, "error"), "code": o["code"]})
     _unique([e["name"] for e in errors], "errors")
     _unique([e["code"] for e in errors], "error codes")
-    return Idl(m["name"], m["version"], ixs, events, errors)
+    return Idl(m["name"], m["version"], ixs, events, errors, states)
 
 
 def _raw_hex(h: str) -> bytes:
@@ -332,6 +349,63 @@ def encode_instruction(idl: Idl, ix: str, args: dict, network: str | None = None
             fail("argument", f"{ix}: missing argument {n!r}")
         out += _encode_value(t, args[n], f"{ix}.{n}", network)
     return bytes(out)
+
+
+def _state_width(t: IdlType) -> int:
+    return t.n + 1 if t.t == "bytes" else t.fixed_len()
+
+
+def _decode_value(t: IdlType, b: bytes) -> str | None:
+    if t.t == "bool":
+        return None if b[0] > 1 else "true" if b[0] else "false"
+    if t.t.startswith("u"):
+        return str(int.from_bytes(b, "little"))
+    if t.t != "bytes":
+        return b.hex()
+    if b[0] > t.n:
+        return None
+    v = b[1:1 + b[0]]
+    try:
+        text = v.decode()
+    except UnicodeDecodeError:
+        return "hex:" + v.hex()
+    return "hex:" + v.hex() if any(unicodedata.category(c) == "Cc" for c in text) else "text:" + text
+
+
+def decode_account(idl: Idl, data: bytes) -> dict | None:
+    """Decode account data by the IDL state layout it matches.
+
+    A single tagged layout whose type byte matches wins; otherwise exactly one
+    untagged layout must match the length.
+
+    Args:
+        idl: Validated interface containing account layouts.
+        data: Raw account data.
+
+    Returns:
+        A dictionary with the state ``name`` and ordered ``fields`` pairs. Integers are
+        decimal strings, booleans are ``true``/``false``, IDs and arrays are hex, and
+        bytes are ``text:`` or ``hex:``. Returns ``None`` if no single layout matches."""
+    def fits(st):
+        n = (st["tag"] is not None) + sum(_state_width(t) for _, t in st["fields"])
+        return ((len(data) == n or st["trailing"] and len(data) > n)
+                and (st["tag"] is None or data[:1] == bytes([st["tag"]])))
+
+    hits = [st for st in idl.accounts if fits(st)]
+    tagged = [st for st in hits if st["tag"] is not None]
+    st = tagged[0] if len(tagged) == 1 else hits[0] if not tagged and len(hits) == 1 else None
+    if st is None:
+        return None
+    rest = data[st["tag"] is not None:]
+    out = []
+    for n, t in st["fields"]:
+        w = _state_width(t)
+        v = _decode_value(t, rest[:w])
+        if v is None:
+            return None
+        out.append([n, v])
+        rest = rest[w:]
+    return {"name": st["name"], "fields": out}
 
 
 def decode_event(idl: Idl, log: bytes) -> dict | None:

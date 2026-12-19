@@ -104,7 +104,19 @@ export interface IdlEvent {
   /** Fixed-width fields in encoded order. */
   fields: IdlField[] }
 /**
- * Contains the validated contract interface used to encode instructions and decode events.
+ * Describes an account data layout declared with `#[state]`.
+ */
+export interface IdlState {
+  /** Rust type name of the state. */
+  name: string;
+  /** Leading type byte, or null when the layout has none. */
+  tag: number | null;
+  /** Whether the account may hold bytes after the fields. */
+  trailing: boolean;
+  /** Fields in encoded order. */
+  fields: IdlField[] }
+/**
+ * Contains the validated contract interface used to encode instructions and decode events and accounts.
  */
 export interface Idl {
   /** Name declared in the contract interface. */
@@ -113,6 +125,8 @@ export interface Idl {
   version: string;
   /** Supported instruction definitions. */
   instructions: IdlInstruction[];
+  /** Account data layouts; empty for format 1. */
+  accounts: IdlState[];
   /** Recognized contract event definitions. */
   events: IdlEvent[];
   /** Contract custom errors with unique names and codes. */
@@ -177,7 +191,7 @@ const fields = (v: unknown[], what: string): IdlField[] =>
   });
 
 /**
- * Parses and validates a version 1 contract IDL JSON document.
+ * Parses and validates a contract IDL JSON document in format 1 or 2.
  * Rejects unknown keys, duplicate names or tags, invalid types, oversized events, and invalid custom error codes.
  * @param json - Complete IDL JSON text, at most 16 KiB in UTF-8.
  * @returns The validated interface with parsed argument and event types.
@@ -186,10 +200,10 @@ const fields = (v: unknown[], what: string): IdlField[] =>
  * ```ts
  * import { parseIdl, encodeInstruction, toHex } from "@bombyx/sdk";
  * const idl = parseIdl(JSON.stringify({
- *   bombyx_idl: 1, name: "counter", version: "1.0.0",
+ *   bombyx_idl: 2, name: "counter", version: "1.0.0",
  *   instructions: [{ tag: 0, name: "increment", accounts: [],
  *     args: [{ name: "amount", type: "u64" }] }],
- *   events: [], errors: [],
+ *   accounts: [], events: [], errors: [],
  * }));
  * console.log(toHex(encodeInstruction(idl, "increment", { amount: "1" })));
  * ```
@@ -202,8 +216,9 @@ export function parseIdl(json: string): Idl {
   } catch (e) {
     return fail("idl", `IDL JSON: ${(e as Error).message}`);
   }
-  const m = obj(v, ["bombyx_idl", "name", "version", "instructions", "events", "errors"], "idl");
-  if (m.bombyx_idl !== 1) fail("idl", `unsupported IDL format version ${JSON.stringify(m.bombyx_idl)}`);
+  const format = v !== null && typeof v === "object" ? (v as Record<string, unknown>).bombyx_idl : undefined;
+  if (format !== 1 && format !== 2) fail("idl", `unsupported IDL format version ${JSON.stringify(format)}`);
+  const m = obj(v, ["bombyx_idl", "name", "version", "instructions", ...(format === 2 ? ["accounts"] : []), "events", "errors"], "idl");
   if (!pkg(m.name) || !pkg(m.version)) fail("idl", "invalid package name or version");
 
   const instructions = arr(m, "instructions", "idl").map((ix): IdlInstruction => {
@@ -219,6 +234,17 @@ export function parseIdl(json: string): Idl {
   });
   unique(instructions.map((i) => i.name), "instructions");
   unique(instructions.map((i) => i.tag), "instruction tags");
+
+  const accounts = format === 2 ? arr(m, "accounts", "idl").map((a): IdlState => {
+    const o = obj(a, ["name", "tag", "trailing", "fields"], "state");
+    const n = name(o, "state");
+    if (o.tag !== null && (typeof o.tag !== "number" || !Number.isInteger(o.tag) || o.tag < 0 || o.tag > 255))
+      fail("idl", `state ${n}: tag must be null or 0..=255`);
+    const f = fields(arr(o, "fields", "state"), "state field");
+    unique(f.map((x) => x.name), "state fields");
+    return { name: n, tag: o.tag as number | null, trailing: bool(o, "trailing", "state"), fields: f };
+  }) : [];
+  unique(accounts.map((a) => a.name), "accounts");
 
   const events = arr(m, "events", "idl").map((e): IdlEvent => {
     const o = obj(e, ["name", "topic", "fields"], "event");
@@ -247,7 +273,7 @@ export function parseIdl(json: string): Idl {
   });
   unique(errors.map((e) => e.name), "errors");
   unique(errors.map((e) => e.code), "error codes");
-  return { name: m.name as string, version: m.version as string, instructions, events, errors };
+  return { name: m.name as string, version: m.version as string, instructions, accounts, events, errors };
 }
 
 /**
@@ -369,6 +395,59 @@ export function decodeEvent(idl: Idl, log: Uint8Array): DecodedEvent | null {
     else out.push([f.name, toHex(b)]);
   }
   return { name: ev.name, fields: out };
+}
+
+const stateWidth = (ty: IdlType): number => (ty.t === "bytes" ? ty.n + 1 : fixedLen(ty)!);
+
+function decodeValue(ty: IdlType, b: Uint8Array): string | null {
+  if (ty.t === "bool") return b[0]! > 1 ? null : b[0] ? "true" : "false";
+  if (ty.t.startsWith("u")) return readLe(b).toString();
+  if (ty.t !== "bytes") return toHex(b);
+  if (b[0]! > ty.n) return null;
+  const v = b.subarray(1, 1 + b[0]!);
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(v);
+    if (!/\p{Cc}/u.test(text)) return `text:${text}`;
+  } catch {}
+  return `hex:${toHex(v)}`;
+}
+
+/**
+ * Decoded account data.
+ */
+export interface DecodedAccount {
+  /** State type name from the IDL. */
+  name: string;
+  /** Ordered name/value pairs: unsigned integers in decimal, booleans as `true`/`false`, IDs and arrays in lowercase hexadecimal, bytes as `text:` or `hex:`. */
+  fields: [string, string][];
+}
+
+/**
+ * Decodes account data by the IDL state layout it matches.
+ * A single tagged layout whose type byte matches wins; otherwise exactly one untagged layout must match the length.
+ * @param idl - Parsed interface containing account layouts.
+ * @param data - Raw account data.
+ * @returns The decoded state, or null if no single layout matches.
+ */
+export function decodeAccount(idl: Idl, data: Uint8Array): DecodedAccount | null {
+  const fits = (s: IdlState): boolean => {
+    const n = (s.tag === null ? 0 : 1) + s.fields.reduce((a, f) => a + stateWidth(f.type), 0);
+    return (data.length === n || (s.trailing && data.length > n)) && (s.tag === null || data[0] === s.tag);
+  };
+  const hits = idl.accounts.filter(fits);
+  const tagged = hits.filter((s) => s.tag !== null);
+  const st = tagged.length === 1 ? tagged[0] : tagged.length === 0 && hits.length === 1 ? hits[0] : undefined;
+  if (!st) return null;
+  let rest = data.subarray(st.tag === null ? 0 : 1);
+  const out: [string, string][] = [];
+  for (const f of st.fields) {
+    const w = stateWidth(f.type);
+    const v = decodeValue(f.type, rest.subarray(0, w));
+    if (v === null) return null;
+    out.push([f.name, v]);
+    rest = rest.subarray(w);
+  }
+  return { name: st.name, fields: out };
 }
 
 /**
