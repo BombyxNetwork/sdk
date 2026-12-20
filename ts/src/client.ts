@@ -16,7 +16,9 @@ export interface FileObject {
   /** Intended file use, such as batch. */
   purpose: string;
   /** Current lifecycle status. */
-  status?: string; [k: string]: unknown }
+  status?: string;
+  /** Additional file attributes returned by the service. */
+  [k: string]: unknown }
 /** An available AI model and its BOMX service metadata. */
 export interface ModelObject {
   /** Model identifier. */
@@ -108,7 +110,10 @@ export interface Batch {
   /** Number of failed requests. */
   failed: number };
   /** Caller-supplied metadata returned by the service. */
-  metadata: { [k: string]: Json } | null;
+  metadata: {
+    /** Values keyed by caller-defined metadata names. */
+    [k: string]: Json
+  } | null;
   /** AI service order progress, pricing, and metering details. */
   bombyx: {
     /** AI service order processing phase. */
@@ -391,7 +396,10 @@ export class BatchClient {
     /** Uploaded JSONL input-file identifier. */
     inputFileId: string;
     /** Optional caller metadata sent with the batch. */
-    metadata?: { [k: string]: Json };
+    metadata?: {
+      /** Values keyed by caller-defined metadata names. */
+      [k: string]: Json
+    };
     /** Optional batch spending cap in bigint atoms; serialized as BOMX text. */
     maxPrice?: bigint;
     /** Optional retry key sent unchanged in the Idempotency-Key header. */

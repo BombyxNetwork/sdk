@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   BatchClient, BombyxError, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, loaderId, parseBomx, programMetaId, type TipEvent,
 } from "../src/index.js";
-import { readCookie, rpcFromCookie } from "../src/node.js";
+import { localNode, localNodeCookie, readCookie, rpcFromCookie } from "../src/node.js";
 import { mock, type WsConn } from "./mock.js";
 
 test("formatBomx / parseBomx", () => {
@@ -73,6 +73,31 @@ test("rpc: cookie helper", () => {
   assert.ok(rpcFromCookie("http://127.0.0.1:1/", p) instanceof NodeRpc);
   writeFileSync(p, "garbage");
   assert.throws(() => readCookie(p));
+});
+
+test("rpc: local node from the reel cookie", async () => {
+  const saved = process.env.XDG_CACHE_HOME;
+  const d = mkdtempSync(join(tmpdir(), "bxsdk-"));
+  try {
+    process.env.XDG_CACHE_HOME = d;
+    assert.equal(localNodeCookie(), join(d, "bombyx", "reel", "rpc-18545.cookie"));
+    assert.equal(localNodeCookie(19000), join(d, "bombyx", "reel", "rpc-19000.cookie"));
+    assert.throws(() => localNode(19000), /reel node/);
+    mkdirSync(join(d, "bombyx", "reel"), { recursive: true });
+    writeFileSync(localNodeCookie(19000), "__cookie__:" + "cd".repeat(32) + "\n");
+    let seen: { url: string; auth: string | null } | undefined;
+    const fetch = (async (url: string, init: RequestInit) => {
+      seen = { url, auth: new Headers(init.headers).get("authorization") };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { height: 7 } }), { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof globalThis.fetch;
+    assert.equal((await localNode(19000, fetch).call<{ height: number }>("getinfo", [])).height, 7);
+    assert.match(seen!.url, /^http:\/\/127\.0\.0\.1:19000\/?$/);
+    assert.equal(seen!.auth, "Basic " + Buffer.from("__cookie__:" + "cd".repeat(32)).toString("base64"));
+    process.env.XDG_CACHE_HOME = "relative/dir";
+    assert.ok(!localNodeCookie().startsWith("relative"));
+  } finally {
+    if (saved === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = saved;
+  }
 });
 
 test("rpc: websocket subscriptions", async () => {

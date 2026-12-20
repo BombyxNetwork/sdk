@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import { NodeRpc } from "./rpc.js";
 import type { Fetch } from "./http.js";
 
@@ -52,4 +54,28 @@ export function rpcFromCookie(url: string, cookiePath: string, fetch?: Fetch): N
  */
 export function rpcFromPasswordFile(url: string, user: string, passwordPath: string, fetch?: Fetch): NodeRpc {
   return new NodeRpc({ url, user, password: readPasswordFile(passwordPath), fetch });
+}
+
+/**
+ * Returns the cookie file that `reel node` writes for its RPC port.
+ * @param port - RPC port of the local node; `reel node` uses 18545.
+ * @returns `$XDG_CACHE_HOME/bombyx/reel/rpc-<port>.cookie` when `XDG_CACHE_HOME` is absolute, otherwise the same path under `~/Library/Caches` on macOS or `~/.cache` elsewhere.
+ */
+export function localNodeCookie(port = 18545): string {
+  const xdg = process.env.XDG_CACHE_HOME;
+  const root = xdg && isAbsolute(xdg) ? xdg : join(homedir(), process.platform === "darwin" ? "Library/Caches" : ".cache");
+  return join(root, "bombyx", "reel", `rpc-${port}.cookie`);
+}
+
+/**
+ * Creates a node RPC client for the local devnet started by `reel node`.
+ * @param port - RPC port of the local node; `reel node` uses 18545.
+ * @param fetch - Optional fetch-compatible transport; defaults to global fetch.
+ * @returns A client for `http://127.0.0.1:<port>` authenticated with the node's cookie; creation does not contact the node.
+ * @throws Error if the cookie file is missing because no `reel node` runs on that port, or if it is malformed.
+ */
+export function localNode(port = 18545, fetch?: Fetch): NodeRpc {
+  const path = localNodeCookie(port);
+  if (!existsSync(path)) throw new Error(`no local node on port ${port}: ${path} not found; start one with \`reel node\``);
+  return rpcFromCookie(`http://127.0.0.1:${port}`, path, fetch);
 }

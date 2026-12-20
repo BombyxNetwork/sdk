@@ -36,7 +36,7 @@ class Explorer(JsonApi):
         latest = explorer.blocks(limit=5)
         details = explorer.block(latest[0]["height"])"""
 
-    def __init__(self, base_url: str = "http://127.0.0.1:8094", timeout: float = 30.0):
+    def __init__(self, base_url: str = "http://127.0.0.1:8094", timeout: float = 30.0) -> None:
         """Configure an explorer client without making a request.
 
         Args:
@@ -44,7 +44,7 @@ class Explorer(JsonApi):
             timeout: Timeout in seconds for each HTTP operation."""
         super().__init__(base_url, {"Accept": "application/json"}, timeout)
 
-    def stats(self):
+    def stats(self) -> dict:
         """Fetch chain and explorer indexing statistics.
 
         Returns:
@@ -58,7 +58,7 @@ class Explorer(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/api/stats")
-    def blocks(self, before: int | None = None, limit: int | None = None):
+    def blocks(self, before: int | None = None, limit: int | None = None) -> list[dict]:
         """List indexed ledger blocks in descending height order.
 
         Args:
@@ -75,7 +75,7 @@ class Explorer(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/api/blocks" + query(before=before, limit=limit))
-    def block(self, height_or_id):
+    def block(self, height_or_id: int | str) -> dict:
         """Fetch an indexed block by height or ID.
 
         Args:
@@ -92,7 +92,7 @@ class Explorer(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/api/block/{_seg(height_or_id)}")
-    def tx(self, txid: str):
+    def tx(self, txid: str) -> dict:
         """Fetch transaction details from the explorer.
 
         Args:
@@ -109,7 +109,7 @@ class Explorer(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/api/tx/{_seg(txid)}")
-    def account(self, id: str):
+    def account(self, id: str) -> dict:
         """Fetch a contract account state and its indexed transaction history.
 
         Args:
@@ -127,7 +127,7 @@ class Explorer(JsonApi):
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/api/account/{_seg(id)}")
 
-    def address(self, addr: str, before: int | None = None, limit: int | None = None):
+    def address(self, addr: str, before: int | None = None, limit: int | None = None) -> dict:
         """Fetch address balances and paginated transaction history.
 
         Args:
@@ -148,7 +148,7 @@ class Explorer(JsonApi):
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/api/address/{_seg(addr)}" + query(before=before, limit=limit))
 
-    def order(self, order_id: str):
+    def order(self, order_id: str) -> dict:
         """Fetch an AI service order and its indexed events.
 
         Args:
@@ -164,7 +164,7 @@ class Explorer(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/api/order/{_seg(order_id)}")
-    def mempool(self, limit: int | None = None):
+    def mempool(self, limit: int | None = None) -> list[dict]:
         """List transactions currently reported in the node mempool.
 
         Args:
@@ -180,7 +180,7 @@ class Explorer(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/api/mempool" + query(limit=limit))
-    def supply(self, from_height: int | None = None, to_height: int | None = None):
+    def supply(self, from_height: int | None = None, to_height: int | None = None) -> list[dict]:
         """Fetch block-reward schedule segments over a mining-height range.
 
         Args:
@@ -197,7 +197,7 @@ class Explorer(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/api/supply" + query(**{"from": from_height, "to": to_height}))
-    def search(self, q: str):
+    def search(self, q: str) -> dict:
         """Resolve a block height, address, or hash through the explorer.
 
         Args:

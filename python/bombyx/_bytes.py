@@ -20,7 +20,7 @@ class BombyxError(ValueError):
         code: Machine-readable reason, such as ``format``, ``range``, or ``mismatch``.
             The exception text is ``code: detail``."""
 
-    def __init__(self, code: str, detail: str):
+    def __init__(self, code: str, detail: str) -> None:
         """Create a validation error with a reason code and explanation.
 
         Args:
@@ -34,15 +34,15 @@ def fail(code: str, detail: str):
     raise BombyxError(code, detail)
 
 
-U64_MAX = (1 << 64) - 1
-MAX_AMOUNT = 1_000_000_000 * 100_000_000
-ATOMS_PER_BOMX = 100_000_000
+U64_MAX: int = (1 << 64) - 1
+MAX_AMOUNT: int = 1_000_000_000 * 100_000_000
+ATOMS_PER_BOMX: int = 100_000_000
 
 _LOWER_HEX = re.compile(r"[0-9a-f]*")
 _DEC = re.compile(r"0|[1-9][0-9]*")
 
 
-def from_hex(s, n: int | None = None, what: str = "hex") -> bytes:
+def from_hex(s: str, n: int | None = None, what: str = "hex") -> bytes:
     """Parse strictly lowercase, even-length hexadecimal text into bytes.
 
     Args:
@@ -143,18 +143,18 @@ class Tag:
         PROGRAM: Deployed program identifier.
         PDA: Program-derived account identifier."""
 
-    CHAIN_ID = "bombyx/v1/chain-id"
-    ADDRESS = "bombyx/v1/address32"
-    TX_ID = "bombyx/v1/tx-id"
-    WTX_ID = "bombyx/v1/wtx-id"
-    SIGHASH = "bombyx/v1/sighash"
-    ORDER_ID = "bombyx/v1/order-id"
-    ORDER_MSG = "bombyx/v1/order-msg"
-    RECEIPT = "bombyx/v1/receipt"
-    LOADER = "bombyx/v1/loader32"
-    PROGRAM_META = "bombyx/v1/program-meta32"
-    PROGRAM = "bombyx/v1/program32"
-    PDA = "bombyx/v1/pda32"
+    CHAIN_ID: str = "bombyx/v1/chain-id"
+    ADDRESS: str = "bombyx/v1/address32"
+    TX_ID: str = "bombyx/v1/tx-id"
+    WTX_ID: str = "bombyx/v1/wtx-id"
+    SIGHASH: str = "bombyx/v1/sighash"
+    ORDER_ID: str = "bombyx/v1/order-id"
+    ORDER_MSG: str = "bombyx/v1/order-msg"
+    RECEIPT: str = "bombyx/v1/receipt"
+    LOADER: str = "bombyx/v1/loader32"
+    PROGRAM_META: str = "bombyx/v1/program-meta32"
+    PROGRAM: str = "bombyx/v1/program32"
+    PDA: str = "bombyx/v1/pda32"
 
 
 class Reader:

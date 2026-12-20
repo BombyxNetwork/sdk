@@ -10,11 +10,14 @@ import json
 import os
 import socket
 import ssl
+import sys
 import urllib.parse
 from collections import deque
+from collections.abc import Iterator
 
 from ._bytes import fail
 from ._http import ApiError, request
+from .contract import Idl
 from .tx import decode_tx, txid as tx_id
 
 MAX_BATCH = 50
@@ -30,7 +33,7 @@ class RpcError(Exception):
         message: Error description from the node or local response validation.
         data: Optional error details."""
 
-    def __init__(self, code: int, message: str, data=None):
+    def __init__(self, code: int, message: str, data: object = None) -> None:
         """Create a node RPC error.
 
         Args:
@@ -79,6 +82,50 @@ def _p(**kw) -> dict:
     return {k: v for k, v in kw.items() if v is not None}
 
 
+def local_node_cookie(port: int = 18545) -> str:
+    """Return the cookie file that ``reel node`` writes for its RPC port.
+
+    Args:
+        port: RPC port of the local node; ``reel node`` uses 18545.
+
+    Returns:
+        ``$XDG_CACHE_HOME/bombyx/reel/rpc-<port>.cookie`` when ``XDG_CACHE_HOME`` is
+        absolute, otherwise the same path under ``~/Library/Caches`` on macOS or
+        ``~/.cache`` elsewhere."""
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    if xdg and os.path.isabs(xdg):
+        root = xdg
+    else:
+        root = os.path.join(os.path.expanduser("~"), "Library/Caches" if sys.platform == "darwin" else ".cache")
+    return os.path.join(root, "bombyx", "reel", f"rpc-{port}.cookie")
+
+
+def local_node(port: int = 18545, timeout: float = 30.0) -> "NodeRpc":
+    """Create a client for the local devnet started by ``reel node``.
+
+    Example::
+
+        from bombyx import local_node
+
+        height = local_node().getinfo()["height"]
+
+    Args:
+        port: RPC port of the local node; ``reel node`` uses 18545.
+        timeout: HTTP and WebSocket connection timeout in seconds.
+
+    Returns:
+        A client for ``http://127.0.0.1:<port>`` authenticated with the node's
+        cookie. Creating it does not contact the node.
+
+    Raises:
+        FileNotFoundError: No ``reel node`` cookie exists for that port.
+        BombyxError: The cookie is malformed."""
+    path = local_node_cookie(port)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"no local node on port {port}: {path} not found; start one with `reel node`")
+    return NodeRpc(f"http://127.0.0.1:{port}", cookie_file=path, timeout=timeout)
+
+
 class NodeRpc:
     """Call node RPC methods and create WebSocket subscriptions.
 
@@ -86,6 +133,7 @@ class NodeRpc:
 
     Attributes:
         url: Normalized HTTP endpoint with a trailing slash.
+        tls: Whether the connection uses TLS.
         host: Host used for WebSocket connections.
         port: TCP port used for WebSocket connections.
         timeout: HTTP and WebSocket connection timeout in seconds.
@@ -98,7 +146,7 @@ class NodeRpc:
         height = rpc.getinfo()["height"]"""
 
     def __init__(self, url: str, user: str | None = None, password: str | None = None,
-                 cookie_file: str | None = None, timeout: float = 30.0):
+                 cookie_file: str | None = None, timeout: float = 30.0) -> None:
         """Configure a node RPC client without connecting.
 
         Args:
@@ -133,7 +181,7 @@ class NodeRpc:
             h["Authorization"] = self._auth
         return json.loads(request("POST", self.url, h, json.dumps(body).encode(), self.timeout)[1])
 
-    def call(self, method: str, params: list | dict | None = None):
+    def call(self, method: str, params: list | dict | None = None) -> object:
         """Call one node RPC method.
 
         Args:
@@ -234,7 +282,7 @@ class NodeRpc:
         s.owns_socket = True
         return s
 
-    def getinfo(self):
+    def getinfo(self) -> dict:
         """Fetch node and chain status.
 
         Returns:
@@ -246,7 +294,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getinfo")
-    def getpeers(self):
+    def getpeers(self) -> dict:
         """Fetch peer connection information.
 
         Returns:
@@ -258,7 +306,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getpeers")
-    def getblockhash(self, height: int):
+    def getblockhash(self, height: int) -> str | None:
         """Find a best-chain block ID by height.
 
         Args:
@@ -273,7 +321,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getblockhash", _p(height=height))
-    def getseat(self, mining_height: int):
+    def getseat(self, mining_height: int) -> dict | None:
         """Fetch the seat of the best-chain mining block at a mining height.
 
         Args:
@@ -289,7 +337,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getseat", _p(mining_height=mining_height))
-    def getsettlement(self, block):
+    def getsettlement(self, block: int | str) -> list[dict] | None:
         """List the seats a best-chain ledger block settles, in ascending mining height.
 
         Args:
@@ -305,7 +353,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getsettlement", _p(block=block))
-    def getblock(self, block, verbosity: int = 1):
+    def getblock(self, block: int | str, verbosity: int = 1) -> str | dict | None:
         """Fetch an encoded block or its decoded summary.
 
         Args:
@@ -322,7 +370,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getblock", _p(block=block, verbosity=verbosity))
-    def getblockheader(self, block):
+    def getblockheader(self, block: int | str) -> dict | None:
         """Fetch a block header.
 
         Args:
@@ -337,7 +385,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getblockheader", _p(block=block))
-    def gettx(self, txid: str):
+    def gettx(self, txid: str) -> dict | None:
         """Fetch a transaction from the best-chain index.
 
         Args:
@@ -352,7 +400,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("gettx", _p(txid=txid))
-    def txstatus(self, txid: str, hex: str | None = None):
+    def txstatus(self, txid: str, hex: str | None = None) -> dict:
         """Query transaction confirmation or mempool status.
 
         Args:
@@ -369,7 +417,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("txstatus", _p(txid=txid, hex=hex))
-    def getutxos(self, address: str):
+    def getutxos(self, address: str) -> list[dict]:
         """List unspent payment outputs for an address.
 
         Args:
@@ -386,7 +434,7 @@ class NodeRpc:
             ValueError: The response is not valid JSON."""
         return self.call("getutxos", _p(address=address))
 
-    def getaddresstxs(self, address: str, before: str | None = None, limit: int = 50):
+    def getaddresstxs(self, address: str, before: str | None = None, limit: int = 50) -> dict:
         """Page through best-chain transactions involving an address.
 
         Args:
@@ -404,7 +452,7 @@ class NodeRpc:
             ValueError: The response is not valid JSON."""
         return self.call("getaddresstxs", _p(address=address, before=before, limit=limit))
 
-    def addressesused(self, addresses: list):
+    def addressesused(self, addresses: list) -> list[bool]:
         """Check which addresses have best-chain payment history.
 
         Args:
@@ -441,7 +489,7 @@ class NodeRpc:
             fail("mismatch", f"node returned txid {got}, expected {want}")
         return got
 
-    def testtx(self, hex: str):
+    def testtx(self, hex: str) -> dict:
         """Validate a transaction through the node without broadcasting it.
 
         Args:
@@ -456,7 +504,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("testtx", _p(hex=hex))
-    def estimatefee(self, target_blocks: int = 6):
+    def estimatefee(self, target_blocks: int = 6) -> dict:
         """Request an estimated transaction fee rate.
 
         Args:
@@ -471,7 +519,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("estimatefee", _p(target_blocks=target_blocks))
-    def getmempool(self):
+    def getmempool(self) -> list[str]:
         """List transaction IDs in the node mempool.
 
         Returns:
@@ -483,7 +531,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getmempool")
-    def getmempooltx(self, txid: str):
+    def getmempooltx(self, txid: str) -> str | None:
         """Fetch an encoded transaction from the mempool.
 
         Args:
@@ -498,7 +546,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getmempooltx", _p(txid=txid))
-    def getorder(self, order_id: str):
+    def getorder(self, order_id: str) -> dict:
         """Fetch the current escrow and bond for an AI service order.
 
         Args:
@@ -513,7 +561,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getorder", _p(order_id=order_id))
-    def getordersof(self, address: str):
+    def getordersof(self, address: str) -> dict:
         """List unsettled AI service orders involving an address.
 
         Args:
@@ -528,7 +576,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getordersof", _p(address=address))
-    def getaccount(self, id: str):
+    def getaccount(self, id: str) -> dict | None:
         """Fetch a contract account.
 
         Args:
@@ -544,7 +592,7 @@ class NodeRpc:
             ValueError: The response is not valid JSON."""
         return self.call("getaccount", _p(id=id))
 
-    def program_idl(self, program: str):
+    def program_idl(self, program: str) -> Idl | None:
         """Fetch the IDL registered for a program.
 
         Args:
@@ -568,7 +616,7 @@ class NodeRpc:
             fail("idl", "registered IDL is not UTF-8")
         return parse_idl(text)
 
-    def fetch_account(self, id: str, idl=None):
+    def fetch_account(self, id: str, idl: Idl | None = None) -> dict | None:
         """Fetch an account and decode its data with the owning program's IDL.
 
         Args:
@@ -589,7 +637,7 @@ class NodeRpc:
             return None
         i = None if a["executable"] else idl or self.program_idl(a["owner"])
         return {**a, "state": decode_account(i, bytes.fromhex(a["data_hex"])) if i else None}
-    def getreceipts(self, block_id: str):
+    def getreceipts(self, block_id: str) -> list[dict] | None:
         """Fetch contract execution receipts for a best-chain block.
 
         Args:
@@ -606,7 +654,7 @@ class NodeRpc:
         return self.call("getreceipts", _p(block_id=block_id))
 
     def simulatecall(self, program: str, accounts: list, data_hex: str, fuel: int, deposit: dict | None = None,
-                     signers: list | None = None):
+                     signers: list | None = None) -> dict:
         """Simulate a contract call without submitting a transaction.
 
         Args:
@@ -631,7 +679,7 @@ class NodeRpc:
         return self.call("simulatecall", _p(program=program, accounts=accounts, data_hex=data_hex, fuel=fuel,
                                             deposit=deposit, signers=signers))
 
-    def gettemplate(self, payee: str):
+    def gettemplate(self, payee: str) -> dict:
         """Request a mining template paying rewards to an address.
 
         Args:
@@ -647,7 +695,7 @@ class NodeRpc:
             ValueError: The response is not valid JSON."""
         return self.call("gettemplate", _p(payee=payee))
 
-    def submitwork(self, header_hex: str, cert_version: int, cert_hex: str):
+    def submitwork(self, header_hex: str, cert_version: int, cert_hex: str) -> dict:
         """Submit a mined header and certificate to the node.
 
         Args:
@@ -665,7 +713,7 @@ class NodeRpc:
             ValueError: The response is not valid JSON."""
         return self.call("submitwork", _p(header_hex=header_hex, cert_version=cert_version, cert_hex=cert_hex))
 
-    def validateaddress(self, s: str):
+    def validateaddress(self, s: str) -> dict:
         """Ask the node whether an address is valid for its network.
 
         Args:
@@ -680,7 +728,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("validateaddress", {"str": s})
-    def ban(self, ip: str, seconds: int = 86400):
+    def ban(self, ip: str, seconds: int = 86400) -> bool:
         """Ask the node to ban and disconnect an IP address.
 
         Args:
@@ -696,7 +744,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("ban", _p(ip=ip, seconds=seconds))
-    def unban(self, ip: str):
+    def unban(self, ip: str) -> bool:
         """Remove a node IP ban.
 
         Args:
@@ -711,7 +759,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("unban", _p(ip=ip))
-    def listbanned(self):
+    def listbanned(self) -> list[dict]:
         """List node IP bans.
 
         Returns:
@@ -723,7 +771,7 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("listbanned")
-    def stop(self):
+    def stop(self) -> str:
         """Request node shutdown.
 
         Returns:
@@ -744,7 +792,7 @@ class WsClosed(ConnectionError):
         code: WebSocket close code; 1006 indicates abnormal closure.
         reason: Human-readable close reason."""
 
-    def __init__(self, code: int, reason: str = ""):
+    def __init__(self, code: int, reason: str = "") -> None:
         """Create a WebSocket closure error.
 
         Args:
@@ -905,7 +953,7 @@ class RpcSocket:
         ws: Underlying WebSocket transport, closed by close()."""
 
     def __init__(self, host: str, port: int, auth: str | None, connect_timeout: float = 10.0,
-                 timeout: float | None = None, tls: bool = False):
+                 timeout: float | None = None, tls: bool = False) -> None:
         """Connect to the node and complete the WebSocket handshake.
 
         Args:
@@ -924,14 +972,14 @@ class RpcSocket:
         self._ids = itertools.count(1)
         self._queue: deque = deque()
 
-    def __enter__(self):
+    def __enter__(self) -> RpcSocket:
         """Enter a context that closes this connection on exit.
 
         Returns:
             This RpcSocket instance."""
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, *_) -> None:
         """Close the connection when leaving a context.
 
         Args:
@@ -950,7 +998,7 @@ class RpcSocket:
             return None
         return m
 
-    def call(self, method: str, params: list | dict | None = None):
+    def call(self, method: str, params: list | dict | None = None) -> object:
         """Call node RPC while queueing incoming subscription events.
 
         Args:
@@ -1009,7 +1057,7 @@ class RpcSocket:
         self._queue = deque(e for e in self._queue if e[0] != subscription)
         return bool(self.call("unsubscribe", {"subscription": subscription}))
 
-    def next_event(self, subscription: str | None = None):
+    def next_event(self, subscription: str | None = None) -> dict | tuple[str, dict]:
         """Wait for the next matching subscription event.
 
         Args:
@@ -1029,7 +1077,7 @@ class RpcSocket:
                     return ev if subscription is not None else (sid, ev)
             self._pump()
 
-    def events(self):
+    def events(self) -> Iterator[tuple[str, dict]]:
         """Iterate over events from all subscriptions until the WebSocket closes.
 
         Returns:
@@ -1044,7 +1092,7 @@ class RpcSocket:
         except WsClosed:
             return
 
-    def close(self):
+    def close(self) -> None:
         """Send a WebSocket close frame and close this connection.
 
         Returns:
@@ -1063,8 +1111,8 @@ class Subscription:
         topic: Topic associated with this subscription.
         owns_socket: Whether close() also closes sock; initially False."""
 
-    def __init__(self, sock: RpcSocket, id: str, topic: str):
-        """Wrap an existing subscription without creating a new one.
+    def __init__(self, sock: RpcSocket, id: str, topic: str) -> None:
+        """@internal Wrap an existing subscription without creating a new one.
 
         Args:
             sock: Connected RpcSocket.
@@ -1072,14 +1120,14 @@ class Subscription:
             topic: Subscription topic."""
         self.sock, self.id, self.topic, self.owns_socket = sock, id, topic, False
 
-    def __iter__(self):
+    def __iter__(self) -> Subscription:
         """Return this subscription as its event iterator.
 
         Returns:
             This Subscription instance."""
         return self
 
-    def __next__(self):
+    def __next__(self) -> dict:
         """Wait for the next event belonging to this subscription.
 
         Returns:
@@ -1094,14 +1142,14 @@ class Subscription:
         except WsClosed:
             raise StopIteration from None
 
-    def __enter__(self):
+    def __enter__(self) -> Subscription:
         """Enter a context that closes this subscription on exit.
 
         Returns:
             This Subscription instance."""
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, *_) -> None:
         """Close this subscription when leaving a context.
 
         Args:
@@ -1114,7 +1162,7 @@ class Subscription:
             ValueError: An unsubscribe response is not valid JSON."""
         self.close()
 
-    def close(self):
+    def close(self) -> None:
         """Unsubscribe and close the connection if this subscription owns it.
 
         Returns:

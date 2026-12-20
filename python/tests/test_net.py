@@ -6,6 +6,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import bombyx as b
@@ -152,6 +153,18 @@ class Rpc(unittest.TestCase):
             r = b.NodeRpc(self.s.url, cookie_file=f)
             r.getinfo()
             self.assertEqual(self.s.log[-1][2]["Authorization"], "Basic " + base64.b64encode(f"__cookie__:{'ab' * 32}".encode()).decode())
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": d}):
+            self.assertEqual(b.local_node_cookie(), os.path.join(d, "bombyx", "reel", "rpc-18545.cookie"))
+            port = int(self.s.url.rstrip("/").rsplit(":", 1)[1])
+            with self.assertRaisesRegex(FileNotFoundError, "reel node"):
+                b.local_node(port)
+            os.makedirs(os.path.join(d, "bombyx", "reel"))
+            with open(b.local_node_cookie(port), "w") as fh:
+                fh.write("__cookie__:" + "cd" * 32 + "\n")
+            b.local_node(port).getinfo()
+            self.assertEqual(self.s.log[-1][2]["Authorization"], "Basic " + base64.b64encode(f"__cookie__:{'cd' * 32}".encode()).decode())
+        with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": "relative/dir"}):
+            self.assertFalse(b.local_node_cookie().startswith("relative"))
         s = Server(lambda *a: (401, b"", "text/plain"))
         self.addCleanup(s.close)
         with self.assertRaises(ApiError) as cm:

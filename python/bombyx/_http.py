@@ -16,7 +16,7 @@ class ApiError(Exception):
         message: Error text extracted from the response, or a short response excerpt.
         body: Parsed JSON response, or None when the response is not valid JSON."""
 
-    def __init__(self, status: int, message: str, body=None):
+    def __init__(self, status: int, message: str, body: object = None) -> None:
         """Create an HTTP error carrying the response details.
 
         Args:

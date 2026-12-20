@@ -33,9 +33,28 @@ export class RpcError extends Error {
  * means the node cannot accept another contract simulation now.
  */
 export const RpcCode = {
-  /** The request JSON could not be parsed. */ PARSE: -32700, /** The JSON-RPC request envelope is invalid. */ INVALID_REQUEST: -32600, /** The node does not recognize the requested method. */ METHOD_NOT_FOUND: -32601, /** The method parameters are invalid. */ INVALID_PARAMS: -32602, /** The node encountered an internal error, or the SDK detected an invalid response. */ INTERNAL: -32603,
-  /** The node rejected the submitted transaction. */ TX_REJECTED: -32001, /** The node rejected submitted work. */ WORK_REJECTED: -32002, /** Submitted work refers to a stale template. */ STALE_TEMPLATE: -32003, /** The requested method requires a WebSocket connection. */ WS_ONLY: -32004, /** The connection has reached its subscription limit. */ TOO_MANY_SUBSCRIPTIONS: -32005,
-  /** The node cannot accept another contract simulation now. */ SIMULATION_BUSY: -32006,
+  /** The request JSON could not be parsed. */
+  PARSE: -32700,
+  /** The JSON-RPC request envelope is invalid. */
+  INVALID_REQUEST: -32600,
+  /** The node does not recognize the requested method. */
+  METHOD_NOT_FOUND: -32601,
+  /** The method parameters are invalid. */
+  INVALID_PARAMS: -32602,
+  /** The node encountered an internal error, or the SDK detected an invalid response. */
+  INTERNAL: -32603,
+  /** The node rejected the submitted transaction. */
+  TX_REJECTED: -32001,
+  /** The node rejected submitted work. */
+  WORK_REJECTED: -32002,
+  /** Submitted work refers to a stale template. */
+  STALE_TEMPLATE: -32003,
+  /** The requested method requires a WebSocket connection. */
+  WS_ONLY: -32004,
+  /** The connection has reached its subscription limit. */
+  TOO_MANY_SUBSCRIPTIONS: -32005,
+  /** The node cannot accept another contract simulation now. */
+  SIMULATION_BUSY: -32006,
 } as const;
 
 /** Maximum number of node RPC calls accepted by NodeRpc.batch: 50. */
@@ -806,7 +825,10 @@ export class NodeRpc {
    * console.log(counter?.state?.fields); // [["owner", "…"], ["value", "5"]]
    * ```
    */
-  async fetchAccount(id: Hex32, idl?: Idl): Promise<(AccountInfo & { state: DecodedAccount | null }) | null> {
+  async fetchAccount(id: Hex32, idl?: Idl): Promise<(AccountInfo & {
+    /** Decoded state, or null if the account is executable or has no matching layout. */
+    state: DecodedAccount | null
+  }) | null> {
     const a = await this.getAccount(id);
     if (!a) return null;
     const i = a.executable ? null : idl ?? (await this.programIdl(a.owner));
@@ -976,7 +998,7 @@ export interface WebSocketLike {
   connect?: (url: string, authorization: string) => WebSocketLike;
 }
 
-/** Queues subscription events for async iteration until ended or unsubscribed. */
+/** Queues subscription events until the subscription ends. Use `for await` to iterate over events. */
 export class Subscription<T> implements AsyncIterable<T> {
   private queue: T[] = [];
   private waiters: ((r: IteratorResult<T>) => void)[] = [];
@@ -987,6 +1009,7 @@ export class Subscription<T> implements AsyncIterable<T> {
    * @param id - Subscription ID returned by the node.
    * @param topic - Subscribed topic, such as newtip or addr:<address>.
    * @param sock - Socket used to send unsubscribe requests.
+   * @internal
    */
   constructor(
   /** Identifier of this entity. */
@@ -998,6 +1021,7 @@ export class Subscription<T> implements AsyncIterable<T> {
    * Queues an event or delivers it to a waiting iterator unless the subscription has ended.
    * @param v - Event value to deliver.
    * @returns Nothing.
+   * @internal
    */
   push(v: T): void {
     if (this.done) return;
@@ -1010,6 +1034,7 @@ export class Subscription<T> implements AsyncIterable<T> {
    * Ends the subscription locally and completes waiting iterators.
    * Already queued events remain available; no unsubscribe request is sent.
    * @returns Nothing.
+   * @internal
    */
   end(): void {
     if (this.done) return;

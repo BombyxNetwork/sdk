@@ -19,10 +19,33 @@ from .tx import (decode_output, decode_tx, encode_output, encode_stripped, encod
                  wtxid)
 from .verify import Checked, check_call, check_deploy, check_payment
 
-__version__ = "0.3.0"
+__version__ = "0.3.2"
 from ._http import ApiError
 from .client import BatchClient
 from .explorer import Explorer
 from .openai_compat import openai_client
-from .rpc import NodeRpc, RpcError, RpcSocket, Subscription, WsClosed, read_cookie
+from .rpc import NodeRpc, RpcError, RpcSocket, Subscription, WsClosed, local_node, local_node_cookie, read_cookie
 from .wallet import Authorized, SentTx, Wallet, format_bomx
+
+__all__ = [
+    "ATOMS_PER_BOMX", "MAX_AMOUNT", "U64_MAX", "BombyxError", "Tag", "from_hex", "tagged_hash",
+    "tagged_hash32",
+    "HRP", "NETWORK_NAME", "NETWORKS", "POLICY_LEN", "SIG_LEN", "address_from_text", "address_of_policy",
+    "address_to_text", "chain_id", "network_of", "parse_address",
+    "AUTH_KINDS", "AuthFile", "auth_message", "auth_signer", "decode_auth", "decode_terms", "encode_auth",
+    "encode_terms", "order_id", "parse_auth_file",
+    "AUTH", "LOCK", "OUTPUT", "PREV", "TERMS", "TX", "decode", "encode",
+    "Idl", "IdlType", "decode_account", "decode_event", "decode_seeds", "deploy_deposit",
+    "encode_instruction", "encode_seeds", "loader_id", "min_balance", "parse_idl", "pda", "program_id",
+    "program_meta_id",
+    "decode_output", "decode_tx", "encode_output", "encode_stripped", "encode_tx", "sighash",
+    "signed_inputs", "txid", "wtxid",
+    "Checked", "check_call", "check_deploy", "check_payment",
+    "ApiError",
+    "BatchClient",
+    "Explorer",
+    "openai_client",
+    "NodeRpc", "RpcError", "RpcSocket", "Subscription", "WsClosed", "local_node", "local_node_cookie",
+    "read_cookie",
+    "Authorized", "SentTx", "Wallet", "format_bomx",
+]

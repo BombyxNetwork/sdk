@@ -75,7 +75,7 @@ _KINDS = {
     "dispute": (b"D", [("seq", "u64")]),
     "ruling": (b"R", [("seq", "u64"), ("for_provider", "flag"), ("penalty", "amt")]),
 }
-AUTH_KINDS = tuple(_KINDS)
+AUTH_KINDS: tuple[str, ...] = tuple(_KINDS)
 
 
 def auth_message(chain: bytes, order: str, kind: str, fields: dict) -> bytes:

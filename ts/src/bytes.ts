@@ -26,6 +26,7 @@ export class BombyxError extends Error {
  * @param detail - Human-readable explanation.
  * @returns Never returns.
  * @throws BombyxError - Always, with the supplied code and detail.
+ * @internal
  */
 export function fail(code: string, detail: string): never {
   throw new BombyxError(code, detail);
@@ -228,19 +229,22 @@ export const Tag = {
 export class Reader {
   /**
    * Current byte offset; initially zero.
+   * @internal
    */
   pos = 0;
   /**
    * Creates a reader without copying the input bytes.
-   * @param buf - Shared input buffer exposed as the readonly `buf` property.
+   * @param buf - Input bytes shared with the reader.
    */
   constructor(
-    /** Shared source bytes; the buffer is not copied. */
+    /** Shared source bytes.
+     * @internal
+     */
     readonly buf: Uint8Array) {}
   /**
    * Advances the cursor and returns a view of the requested bytes.
    * @param n - Number of bytes to read; callers must supply a nonnegative integer.
-   * @returns A view into `buf`, without copying.
+   * @returns A view of the original input, without copying.
    * @throws BombyxError - With code `decode` if the requested end exceeds the buffer.
    */
   take(n: number): Uint8Array {

@@ -1,6 +1,6 @@
 {
   "name": "@bombyx/sdk",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Bombyx client SDK: address, transaction codec, order authorizations, contract IDL, node RPC and wallet bridge",
   "license": "Apache-2.0",
   "author": "Bombyx Labs <dev@bombyx.network>",
@@ -39,7 +39,7 @@
   },
   "scripts": {
     "build": "tsc -p .",
-    "test": "tsc -p . && node --test dist/test/*.test.js",
+    "test": "tsc -p . && ../../scripts/gen-sdk-reference.sh --check && node --test dist/test/*.test.js",
     "prepack": "rm -rf dist && tsc -p ."
   },
   "dependencies": {

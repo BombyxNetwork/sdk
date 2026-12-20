@@ -5,8 +5,13 @@ subsequent requests and their errors are handled by the OpenAI package. Install
 the optional dependency with ``pip install 'bombyx[openai]'``."""
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
 
-def openai_client(base_url: str = "http://127.0.0.1:8090", api_key: str = "", **kw):
+if TYPE_CHECKING:
+    import openai
+
+
+def openai_client(base_url: str = "http://127.0.0.1:8090", api_key: str = "", **kw: Any) -> openai.OpenAI:
     """Create an OpenAI client configured for the Bombyx AI service API.
 
     Args:

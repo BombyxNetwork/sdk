@@ -43,6 +43,7 @@ function errorText(body: unknown, fallback: string): string {
  * @param init - Fetch request options; redirect handling is always set to error.
  * @returns The HTTP status and parsed body, or null for an empty body.
  * @throws HttpError if the response is non-successful or contains invalid JSON; transport errors propagate.
+ * @internal
  */
 export async function requestJson(f: Fetch, url: string, init: RequestInit): Promise<{
   /** HTTP response status code. */
@@ -69,6 +70,7 @@ export async function requestJson(f: Fetch, url: string, init: RequestInit): Pro
  * @param user - Authentication username.
  * @param password - Authentication password.
  * @returns The complete Basic header value.
+ * @internal
  */
 export function basicAuth(user: string, password: string): string {
   let bin = "";
@@ -80,6 +82,7 @@ export function basicAuth(user: string, password: string): string {
  * Removes all trailing slashes from a URL string.
  * @param u - Base URL string.
  * @returns The string without trailing slashes.
+ * @internal
  */
 export const trimBase = (u: string): string => u.replace(/\/+$/, "");
 

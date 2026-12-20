@@ -12,13 +12,13 @@ import re
 
 from ._bytes import Tag, fail, from_hex, tagged_hash, tagged_hash32
 
-NETWORKS = ("main", "test", "dev")
-NETWORK_NAME = {"main": "bombyx-mainnet", "test": "bombyx-testnet", "dev": "bombyx-devnet"}
-HRP = {"main": "bx", "test": "tbx", "dev": "dbx"}
+NETWORKS: tuple[str, ...] = ("main", "test", "dev")
+NETWORK_NAME: dict[str, str] = {"main": "bombyx-mainnet", "test": "bombyx-testnet", "dev": "bombyx-devnet"}
+HRP: dict[str, str] = {"main": "bx", "test": "tbx", "dev": "dbx"}
 
 PUBKEY_LEN = 2592
-POLICY_LEN = 2 + PUBKEY_LEN
-SIG_LEN = 4627
+POLICY_LEN: int = 2 + PUBKEY_LEN
+SIG_LEN: int = 4627
 
 
 def chain_id(name: str) -> bytes:

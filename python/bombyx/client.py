@@ -11,6 +11,7 @@ import json
 import os
 import time
 import urllib.parse
+from collections.abc import Callable
 
 from ._http import JsonApi, query
 from .wallet import format_bomx
@@ -60,7 +61,7 @@ class BatchClient(JsonApi):
         finished = client.wait_batch(batch["id"], timeout=3600)
         output_jsonl, error_jsonl = client.results(finished)"""
 
-    def __init__(self, base_url: str = "http://127.0.0.1:8090", api_key: str = "", timeout: float = 120.0):
+    def __init__(self, base_url: str = "http://127.0.0.1:8090", api_key: str = "", timeout: float = 120.0) -> None:
         """Configure an authenticated batch client without making a request.
 
         Args:
@@ -69,7 +70,7 @@ class BatchClient(JsonApi):
             timeout: Timeout in seconds for each HTTP operation."""
         super().__init__(base_url, {"Authorization": f"Bearer {api_key}"}, timeout)
 
-    def models(self):
+    def models(self) -> dict:
         """List the models available from the service.
 
         Returns:
@@ -82,7 +83,7 @@ class BatchClient(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/v1/models")
-    def model(self, id: str):
+    def model(self, id: str) -> dict:
         """Fetch one model from the service.
 
         Args:
@@ -99,7 +100,7 @@ class BatchClient(JsonApi):
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/v1/models/{_seg(id)}")
 
-    def upload_file(self, data: bytes | str | os.PathLike, filename: str | None = None, purpose: str = "batch"):
+    def upload_file(self, data: bytes | str | os.PathLike, filename: str | None = None, purpose: str = "batch") -> dict:
         """Upload a JSONL input file as multipart form data.
 
         Args:
@@ -124,7 +125,7 @@ class BatchClient(JsonApi):
         body, ctype = multipart({"purpose": purpose}, "file", filename or "batch.jsonl", data)
         return json.loads(self._raw("POST", "/v1/files", body, ctype)[1])
 
-    def files(self):
+    def files(self) -> dict:
         """List files stored by the service.
 
         Returns:
@@ -137,7 +138,7 @@ class BatchClient(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/v1/files")
-    def file(self, id: str):
+    def file(self, id: str) -> dict:
         """Fetch metadata for an uploaded file.
 
         Args:
@@ -167,7 +168,7 @@ class BatchClient(JsonApi):
             urllib.error.URLError: If the connection fails.
             TimeoutError: If the HTTP operation times out."""
         return self._raw("GET", f"/v1/files/{_seg(id)}/content")[1]
-    def quote(self, input_file_id: str):
+    def quote(self, input_file_id: str) -> dict:
         """Request a price quote for an uploaded batch input.
 
         Args:
@@ -186,7 +187,7 @@ class BatchClient(JsonApi):
 
     def create_batch(self, input_file_id: str, metadata: dict | None = None, max_price_atoms: int | None = None,
                      endpoint: str = "/v1/chat/completions", completion_window: str = "24h",
-                     idempotency_key: str | None = None):
+                     idempotency_key: str | None = None) -> dict:
         """Create a batch from an uploaded JSONL input file.
 
         Args:
@@ -218,7 +219,7 @@ class BatchClient(JsonApi):
             b["metadata"] = md
         return self._post("/v1/batches", b, None if idempotency_key is None else {"Idempotency-Key": idempotency_key})
 
-    def batches(self, limit: int | None = None, after: str | None = None):
+    def batches(self, limit: int | None = None, after: str | None = None) -> dict:
         """List batches with optional pagination.
 
         Args:
@@ -235,7 +236,7 @@ class BatchClient(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/v1/batches" + query(limit=limit, after=after))
-    def batch(self, id: str):
+    def batch(self, id: str) -> dict:
         """Fetch the current state of a batch.
 
         Args:
@@ -251,7 +252,7 @@ class BatchClient(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/v1/batches/{_seg(id)}")
-    def cancel_batch(self, id: str):
+    def cancel_batch(self, id: str) -> dict:
         """Request cancellation of a batch.
 
         Args:
@@ -267,7 +268,7 @@ class BatchClient(JsonApi):
             json.JSONDecodeError: If the response is not valid JSON.
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._post(f"/v1/batches/{_seg(id)}/cancel")
-    def review(self, id: str):
+    def review(self, id: str) -> dict:
         """Fetch the result preview awaiting customer acceptance.
 
         Args:
@@ -285,7 +286,7 @@ class BatchClient(JsonApi):
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get(f"/v1/batches/{_seg(id)}/review")
 
-    def accept_batch(self, id: str, seen: dict):
+    def accept_batch(self, id: str, seen: dict) -> dict:
         """Accept the exact result preview checked by the customer.
 
         Args:
@@ -308,7 +309,7 @@ class BatchClient(JsonApi):
             TypeError: If preview fields cannot be JSON encoded."""
         return self._post(f"/v1/batches/{_seg(id)}/accept", _seen(seen))
 
-    def dispute_batch(self, id: str, seen: dict):
+    def dispute_batch(self, id: str, seen: dict) -> dict:
         """Dispute the exact result preview checked by the customer.
 
         Args:
@@ -329,7 +330,7 @@ class BatchClient(JsonApi):
             KeyError: If seen lacks a required preview field.
             TypeError: If preview fields cannot be JSON encoded."""
         return self._post(f"/v1/batches/{_seg(id)}/dispute", _seen(seen))
-    def billing(self):
+    def billing(self) -> dict:
         """Fetch the customer billing summary.
 
         Returns:
@@ -343,7 +344,8 @@ class BatchClient(JsonApi):
             UnicodeDecodeError: If the response has invalid text encoding."""
         return self._get("/v1/billing")
 
-    def wait_batch(self, id: str, interval: float = 2.0, timeout: float | None = None, until=None):
+    def wait_batch(self, id: str, interval: float = 2.0, timeout: float | None = None,
+                   until: Callable[[dict], bool] | None = None) -> dict:
         """Poll a batch until it reaches the requested stopping condition.
 
         Args:

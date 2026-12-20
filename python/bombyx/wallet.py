@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ._bytes import ATOMS_PER_BOMX, MAX_AMOUNT, fail, parse_dec
@@ -133,7 +134,7 @@ class Wallet(JsonApi):
         wallet = Wallet("http://127.0.0.1:8091", os.environ["BOMBYX_WALLET_TOKEN"])
         balance = wallet.balance()"""
 
-    def __init__(self, base_url: str, token: str, timeout: float = 60.0):
+    def __init__(self, base_url: str, token: str, timeout: float = 60.0) -> None:
         """Configure a wallet API client without making a request.
 
         Args:
@@ -162,7 +163,7 @@ class Wallet(JsonApi):
             raise ValueError("URL has no #token=")
         return cls(f"{u.scheme}://{u.netloc}", token, timeout)
 
-    def status(self):
+    def status(self) -> dict:
         """Fetch wallet lock, network, and node-connection status.
 
         Returns:
@@ -173,7 +174,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._get("/api/status")
-    def unlock(self, password: str):
+    def unlock(self, password: str) -> dict:
         """Request that the wallet unlock its keys.
 
         Args:
@@ -187,7 +188,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._post("/api/unlock", {"password": password})
-    def lock(self):
+    def lock(self) -> dict:
         """Request immediate wallet locking.
 
         Returns:
@@ -198,7 +199,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._post("/api/lock")
-    def balance(self):
+    def balance(self) -> dict:
         """Fetch wallet balances.
 
         Returns:
@@ -209,7 +210,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._get("/api/balance")
-    def addresses(self):
+    def addresses(self) -> dict:
         """Fetch allocated wallet addresses.
 
         Returns:
@@ -220,7 +221,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._get("/api/addresses")
-    def new_address(self):
+    def new_address(self) -> dict:
         """Allocate a new wallet address.
 
         Returns:
@@ -231,7 +232,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._post("/api/address/new")
-    def history(self):
+    def history(self) -> dict:
         """Fetch the wallet transaction history.
 
         Returns:
@@ -243,7 +244,7 @@ class Wallet(JsonApi):
             ValueError: The response is not valid JSON."""
         return self._get("/api/history")
 
-    def send_prepare(self, to: str, amount: str, fee_atoms: int | None = None):
+    def send_prepare(self, to: str, amount: str, fee_atoms: int | None = None) -> dict:
         """Prepare a payment without local intent checks.
 
         Use send() to check the transaction and displayed amounts before confirmation.
@@ -265,7 +266,7 @@ class Wallet(JsonApi):
             b["fee_atoms"] = str(fee_atoms)
         return self._post("/api/send/prepare", b)
 
-    def send_confirm(self, id: str):
+    def send_confirm(self, id: str) -> dict:
         """Confirm a prepared payment without local intent checks.
 
         Args:
@@ -280,7 +281,7 @@ class Wallet(JsonApi):
             ValueError: The response is not valid JSON."""
         return self._post("/api/send/confirm", {"id": id})
 
-    def orders(self):
+    def orders(self) -> dict:
         """Fetch unfinished AI service orders involving wallet addresses.
 
         Returns:
@@ -292,7 +293,7 @@ class Wallet(JsonApi):
             ValueError: The response is not valid JSON."""
         return self._get("/api/orders")
 
-    def authorize_prepare(self, order_id: str, req: dict):
+    def authorize_prepare(self, order_id: str, req: dict) -> dict:
         """Prepare an AI service order authorization without local intent checks.
 
         Args:
@@ -309,7 +310,7 @@ class Wallet(JsonApi):
             BombyxError: order_id is not 96 lowercase hexadecimal digits."""
         return self._post(f"/api/order/{_seg96(order_id)}/authorize/prepare", req)
 
-    def authorize_confirm(self, order_id: str, id: str):
+    def authorize_confirm(self, order_id: str, id: str) -> dict:
         """Sign a prepared AI service order authorization without local intent checks.
 
         Args:
@@ -326,7 +327,7 @@ class Wallet(JsonApi):
             BombyxError: order_id is not 96 lowercase hexadecimal digits."""
         return self._post(f"/api/order/{_seg96(order_id)}/authorize/confirm", {"id": id})
 
-    def call_prepare(self, req: dict):
+    def call_prepare(self, req: dict) -> dict:
         """Prepare a contract call without local intent checks.
 
         Args:
@@ -340,7 +341,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._post("/api/contract/call/prepare", req)
-    def deploy_prepare(self, req: dict):
+    def deploy_prepare(self, req: dict) -> dict:
         """Prepare a contract deployment without local intent checks.
 
         Args:
@@ -354,7 +355,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._post("/api/contract/deploy/prepare", req)
-    def call_confirm(self, id: str):
+    def call_confirm(self, id: str) -> dict:
         """Confirm a prepared contract call without local intent checks.
 
         Args:
@@ -368,7 +369,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._post("/api/contract/call/confirm", {"id": id})
-    def deploy_confirm(self, id: str):
+    def deploy_confirm(self, id: str) -> dict:
         """Confirm a prepared deployment without local intent checks.
 
         Args:
@@ -383,7 +384,7 @@ class Wallet(JsonApi):
             ValueError: The response is not valid JSON."""
         return self._post("/api/contract/deploy/confirm", {"id": id})
 
-    def bridge_pair(self, gateway: str, index: int, cap: int, ttl_secs: int | None = None):
+    def bridge_pair(self, gateway: str, index: int, cap: int, ttl_secs: int | None = None) -> dict:
         """Create a limited gateway signing pairing for one wallet address.
 
         Args:
@@ -405,7 +406,7 @@ class Wallet(JsonApi):
             b["ttl_secs"] = ttl_secs
         return self._post("/api/bridge/pair", b)
 
-    def bridge_pairings(self):
+    def bridge_pairings(self) -> dict:
         """List active gateway signing pairings.
 
         Returns:
@@ -416,7 +417,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._get("/api/bridge/pairings")
-    def bridge_unpair(self, id: str):
+    def bridge_unpair(self, id: str) -> dict:
         """Revoke a gateway pairing and its pending approval requests.
 
         Args:
@@ -430,7 +431,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._post("/api/bridge/unpair", {"id": id})
-    def bridge_pending(self):
+    def bridge_pending(self) -> dict:
         """List gateway requests awaiting approval.
 
         Returns:
@@ -441,7 +442,7 @@ class Wallet(JsonApi):
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self._get("/api/bridge/pending")
-    def bridge_approve(self, id: str, approve: bool):
+    def bridge_approve(self, id: str, approve: bool) -> dict:
         """Approve or reject a pending gateway request.
 
         Args:
@@ -508,7 +509,7 @@ class Wallet(JsonApi):
         return SentTx(c.txid, c, p)
 
     def send(self, to: str, amount_atoms: int, fee_atoms: int | None = None, max_fee: int | None = None,
-             approve=None) -> SentTx:
+             approve: Callable[[dict, Checked], bool] | None = None) -> SentTx:
         """Check and confirm a payment to a specific recipient.
 
         The SDK decodes the transaction and checks amounts and policy ownership; it does not verify signatures or independently fetch spent outputs. Exceptions from approve propagate.
@@ -545,7 +546,8 @@ class Wallet(JsonApi):
 
     def call_contract(self, program: str, accounts: list, data_hex: str, deposit: dict | None = None,
                       fuel_limit: int | None = None, fuel_price: int | None = None, fee_atoms: int | None = None,
-                      max_fee: int | None = None, approve=None, from_index: int | None = None) -> SentTx:
+                      max_fee: int | None = None, approve: Callable[[dict, Checked], bool] | None = None,
+                      from_index: int | None = None) -> SentTx:
         """Check and confirm a contract call prepared by the wallet.
 
         When fee_atoms is given, the verified fee must equal it; max_fee bounds the fee otherwise. Exceptions from approve propagate.
@@ -596,8 +598,8 @@ class Wallet(JsonApi):
         self._check_from(p, c, net, from_index)
         return self._finish(p, c, approve, self.call_confirm)
 
-    def deploy(self, code_hex: str, fee_atoms: int | None = None, max_fee: int | None = None, approve=None,
-               from_index: int | None = None) -> SentTx:
+    def deploy(self, code_hex: str, fee_atoms: int | None = None, max_fee: int | None = None,
+               approve: Callable[[dict, Checked], bool] | None = None, from_index: int | None = None) -> SentTx:
         """Check and confirm deployment of contract code.
 
         The expected program ID is program_id(txid, 0). When fee_atoms is given, the verified fee must equal it; max_fee bounds the fee otherwise. Exceptions from approve propagate.
@@ -636,7 +638,8 @@ class Wallet(JsonApi):
         self._check_from(p, c, net, from_index)
         return self._finish(p, c, approve, self.deploy_confirm)
 
-    def authorize(self, order_id: str, kind: str, approve=None, **req) -> Authorized:
+    def authorize(self, order_id: str, kind: str, approve: Callable[[dict, dict], bool] | None = None,
+                  **req: str | int) -> Authorized:
         """Check and sign an AI service order authorization through the wallet.
 
         Checks bind the authorization to the request and wallet signer policy; ML-DSA signatures are not verified. Exceptions from approve propagate.

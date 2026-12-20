@@ -39,20 +39,20 @@ def _u(key, *vs):
 
 
 POLICY, SIG = ("bytes", POLICY_LEN, "policy"), ("bytes", SIG_LEN, "sig")
-PREV = _s(("txid", "hash"), ("index", "u16"))
-TERMS = _s(("customer", "id"), ("provider", "id"), ("gateway", "id"), ("arbitrator", "id"),
+PREV: tuple[str, tuple[tuple[str, object], ...]] = _s(("txid", "hash"), ("index", "u16"))
+TERMS: tuple[str, tuple[tuple[str, object], ...]] = _s(("customer", "id"), ("provider", "id"), ("gateway", "id"), ("arbitrator", "id"),
            ("budget", "amt"), ("bond_required", "amt"), ("dispute_deposit", "amt"), ("max_penalty", "amt"),
            ("challenge_blocks", "u32"), ("review_blocks", "u32"), ("arb_blocks", "u32"))
 _CLOSING = _s(("cumulative", "amt"), ("seq", "u64"), ("deadline", "u64"))
 _PENDING = _s(("seq", "u64"), ("cumulative", "amt"), ("price", "amt"), ("input_commitment", "hash"),
               ("result_commitment", "hash"), ("review_deadline", "u64"), ("arb_deadline", _opt("u64")))
-LOCK = _u("type",
+LOCK: tuple[str, str, dict[str, tuple[int, list]]] = _u("type",
           ("pay", 0, [("address", "id")]),
           ("bond", 1, [("provider", "id"), ("order", _opt("hash"))]),
           ("escrow", 2, [("order_id", "hash"), ("terms", TERMS), ("settled", "amt"), ("seq", "u64"),
                          ("penalty", "amt"), ("closing", _opt(_CLOSING)), ("pending", _opt(_PENDING))]))
-OUTPUT = _s(("value", "amt"), ("lock", LOCK))
-AUTH = _s(("policy", POLICY), ("signature", SIG))
+OUTPUT: tuple[str, tuple[tuple[str, object], ...]] = _s(("value", "amt"), ("lock", LOCK))
+AUTH: tuple[str, tuple[tuple[str, object], ...]] = _s(("policy", POLICY), ("signature", SIG))
 _RECEIPT = _s(("seq", "u64"), ("cumulative", "amt"), ("auth", AUTH))
 _BATCH = _s(("seq", "u64"), ("cumulative", "amt"), ("price", "amt"), ("deliver_by", "u64"),
             ("input_commitment", "hash"), ("auth", AUTH))
@@ -75,7 +75,7 @@ _CALL = _s(("program", "id"),
            ("fuel_limit", "u64"), ("fuel_price", "u64"))
 _OUTS = ("list", OUTPUT, MAX_OUTPUTS)
 _INS = ("ins", MAX_INPUTS)
-TX = _u("kind",
+TX: tuple[str, str, dict[str, tuple[int, list]]] = _u("kind",
         ("coinbase", 0, [("height", "u64"), ("outputs", ("list", OUTPUT, MAX_COINBASE_OUTPUTS))]),
         ("transfer", 1, [("inputs", _INS), ("outputs", _OUTS)]),
         ("order", 2, [("escrow_in", PREV), ("bond_in", _opt(PREV)), ("action", _ACTION),
@@ -215,7 +215,7 @@ def _dcd(spec, r: Reader, ins: list, what: str):
     raise AssertionError(spec)
 
 
-def encode(spec, v, what: str = "value") -> bytes:
+def encode(spec: str | tuple, v: object, what: str = "value") -> bytes:
     """Encode one value according to a schema, without transaction witnesses.
 
     Args:
@@ -240,7 +240,7 @@ def encode(spec, v, what: str = "value") -> bytes:
     return bytes(out)
 
 
-def decode(spec, b: bytes, what: str = "value"):
+def decode(spec: str | tuple, b: bytes, what: str = "value") -> dict | list | str | int | bool | None:
     """Decode exactly one schema value and reject trailing bytes.
 
     Args:

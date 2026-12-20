@@ -10,6 +10,12 @@ const networkId = { main: 0, test: 1, dev: 2 } as const;
 const messageContext = utf8("bombyx/v1/dapp-message/ml-dsa-87");
 const context = utf8("bombyx/v1/ml-dsa-87");
 
+/**
+ * Creates a 24-word English BIP39 recovery phrase.
+ * @param entropy - Exactly 32 bytes of entropy. Defaults to random bytes from Web Crypto.
+ * @returns The recovery words separated by spaces.
+ * @throws BombyxError if the entropy is not 32 bytes long.
+ */
 export function recoveryWords(entropy = crypto.getRandomValues(new Uint8Array(32)) as Uint8Array): string {
   if (entropy.length !== 32) fail("format", "Expected 32 bytes of entropy");
   return entropyToMnemonic(entropy, wordlist);
@@ -18,10 +24,23 @@ export function recoveryWords(entropy = crypto.getRandomValues(new Uint8Array(32
 /**
  * Reports whether a word belongs to the English BIP39 list used for recovery phrases.
  * @param word - Lowercase word without surrounding whitespace.
+ * @returns Whether the list contains the exact word.
  */
 export const isRecoveryWord = (word: string): boolean => wordlist.includes(word);
 
-export async function recover(words: string, passphrase = "") {
+/**
+ * Validates a recovery phrase and derives its wallet seed.
+ * @param words - A 24-word English BIP39 phrase. Case and whitespace are normalized.
+ * @param passphrase - BIP39 passphrase, empty by default.
+ * @returns The original 32 bytes of entropy and the 64-byte seed for `deriveSigner`.
+ * @throws If the word count, vocabulary, or checksum is invalid.
+ */
+export async function recover(words: string, passphrase = ""): Promise<{
+  /** Entropy encoded by the phrase. */
+  entropy: Uint8Array;
+  /** Wallet seed derived from the phrase and passphrase. */
+  seed: Uint8Array;
+}> {
   const normalized = words.normalize("NFKD").trim().toLowerCase().split(/\s+/);
   if (normalized.length !== 24) fail("format", "Expected 24 words");
   const phrase = normalized.join(" ");
@@ -29,7 +48,15 @@ export async function recover(words: string, passphrase = "") {
   return { entropy, seed: await mnemonicToSeed(phrase, passphrase) };
 }
 
-export function messageDigest(network: string, origin: string, message: string) {
+/**
+ * Binds a message to a chain and web origin for signing.
+ * @param network - Full chain name, including any suffix.
+ * @param origin - Canonical HTTP or HTTPS origin without a trailing slash.
+ * @param message - Message text occupying 1 to 4096 UTF-8 bytes.
+ * @returns The 48-byte message digest.
+ * @throws If the origin is invalid or the message fails the UTF-8 or length check.
+ */
+export function messageDigest(network: string, origin: string, message: string): Uint8Array {
   const url = new URL(origin);
   if (url.origin !== origin || !["https:", "http:"].includes(url.protocol)) fail("format", "Invalid origin");
   const site = utf8(origin);
@@ -39,7 +66,45 @@ export function messageDigest(network: string, origin: string, message: string) 
   return taggedHash("bombyx/v1/dapp-message", chainId(network), le(site.length, 4), site, le(text.length, 4), text);
 }
 
-export function deriveSigner(seed: Uint8Array, net: Network, account = 0, index = 0) {
+/**
+ * Derives an ML-DSA-87 signer for one wallet address.
+ * @param seed - The 64-byte seed returned by `recover`.
+ * @param net - Address network class.
+ * @param account - Unsigned 32-bit account number, defaulting to zero.
+ * @param index - Unsigned 32-bit address index within the account, defaulting to zero.
+ * @returns A signer for messages, payments, and contract calls. Call `close()` to erase its secret key.
+ * @throws If the seed length, network, account, or index is invalid.
+ */
+export function deriveSigner(seed: Uint8Array, net: Network, account = 0, index = 0): {
+  /** Single-key spending policy as lowercase hexadecimal text. */
+  policy: string;
+  /** Raw address as 64 lowercase hexadecimal digits. */
+  owner: string;
+  /** Bech32m address for the selected network. */
+  address: string;
+  /** Erases the secret key and disables further signing. */
+  close(): void;
+  /** Signs a message bound to the full chain name and web origin. */
+  signMessage(network: string, origin: string, text: string): {
+    /** Signer's single-key spending policy as hexadecimal text. */
+    policy: string;
+    /** ML-DSA-87 signature as hexadecimal text. */
+    signature: string;
+  };
+  /** Checks the payment intent, change address, and fee limit before signing the funding inputs. */
+  signPayment(network: string, prepared: Prepared, intent: PaymentIntent & {
+    /** Maximum fee in atoms. */
+    maxFee: bigint;
+  }): Prepared;
+  /**
+   * Signs every funding input of a prepared contract call after `checkCall` confirms it matches the intent.
+   * Change may only return to this signer. A fee above `intent.maxFee` is rejected.
+   */
+  signCall(network: string, prepared: Prepared, intent: CallIntent & {
+    /** Maximum fee in atoms. */
+    maxFee: bigint;
+  }): Prepared;
+} {
   if (seed.length !== 64 || !Object.hasOwn(networkId, net)) fail("format", "Invalid wallet seed or network");
   const digest = taggedHash(
     "bombyx/v1/wallet-key",
@@ -87,10 +152,6 @@ export function deriveSigner(seed: Uint8Array, net: Network, account = 0, index 
       if (intent.amount <= 0n || typeof intent.maxFee !== "bigint") fail("format", "Missing amount or fee limit");
       return signChecked(network, prepared, checkPayment(prepared, intent));
     },
-    /**
-     * Signs every funding input of a prepared contract call after `checkCall` confirms it matches the intent.
-     * Change may only return to this signer; a fee above `intent.maxFee` is rejected.
-     */
     signCall(network: string, prepared: Prepared, intent: CallIntent & { maxFee: bigint }): Prepared {
       if (typeof intent.maxFee !== "bigint") fail("format", "Missing fee limit");
       return signChecked(network, prepared, checkCall(prepared, intent));
@@ -98,13 +159,27 @@ export function deriveSigner(seed: Uint8Array, net: Network, account = 0, index 
   };
 }
 
+/**
+ * Verifies a signed message against the expected address, chain, and web origin.
+ * @param network - Full chain name used for signing.
+ * @param origin - Canonical HTTP or HTTPS origin used for signing.
+ * @param text - Original message text.
+ * @param expectedAddress - Expected signer address in Bech32m or hexadecimal form.
+ * @param proof - Policy and signature returned by `signMessage`.
+ * @returns True for a matching address and valid signature, false for invalid or mismatched inputs.
+ */
 export function verifyMessage(
   network: string,
   origin: string,
   text: string,
   expectedAddress: string,
-  proof: { policy: string; signature: string },
-) {
+  proof: {
+    /** Single-key spending policy as lowercase hexadecimal text. */
+    policy: string;
+    /** ML-DSA-87 signature as lowercase hexadecimal text. */
+    signature: string;
+  },
+): boolean {
   try {
     const policy = fromHex(proof.policy, 2594);
     if (toHex(addressOfPolicy(policy)) !== toHex(parseAddress(expectedAddress, networkOf(network)))) return false;

@@ -42,7 +42,10 @@ export type Spec =
 /**
  * A decoded codec value using JSON-compatible primitives, arrays, and objects; amounts are decimal strings in atoms.
  */
-export type Value = string | number | boolean | null | Value[] | { [k: string]: Value };
+export type Value = string | number | boolean | null | Value[] | {
+  /** Decoded values keyed by field name. */
+  [k: string]: Value
+};
 type Obj = { [k: string]: Value };
 
 export const TX_V1 = 1;

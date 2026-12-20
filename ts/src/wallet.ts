@@ -71,8 +71,28 @@ export interface WalletHistory {
   delta_bomx: string }[];
 }
 interface PreparedBase {
-  id: string; txid: Hex48; tx_hex: string; spent_hex: string[];
-  fee: AmountJson; change: AmountJson; change_address: string; inputs: number; inputs_total: AmountJson; size: number; expires_in_secs: number;
+  /** Wallet preparation ID used to confirm the transaction. */
+  id: string;
+  /** Transaction ID as 96 hexadecimal digits. */
+  txid: Hex48;
+  /** Signed transaction encoded as hexadecimal text. */
+  tx_hex: string;
+  /** Hex-encoded spent outputs in signing-input order. */
+  spent_hex: string[];
+  /** Transaction fee in atoms and BOMX. */
+  fee: AmountJson;
+  /** Change returned to the wallet in atoms and BOMX. */
+  change: AmountJson;
+  /** Address receiving the change. */
+  change_address: string;
+  /** Number of funding inputs. */
+  inputs: number;
+  /** Total value of funding inputs in atoms and BOMX. */
+  inputs_total: AmountJson;
+  /** Signed transaction size in bytes. */
+  size: number;
+  /** Seconds remaining to confirm the transaction. */
+  expires_in_secs: number;
 }
 /**
  * A prepared payment and the wallet summary awaiting confirmation.
@@ -609,7 +629,10 @@ export class Wallet {
    * @returns The prepared transaction, simulation, and call summary.
    * @throws HttpError if the wallet API returns a non-2xx response or invalid JSON; fetch errors if the request fails.
    */
-  callPrepare(body: { [k: string]: Json }): Promise<CallPrepared> { return this.req("POST", "/api/contract/call/prepare", body); }
+  callPrepare(body: {
+    /** Contract call arguments keyed by wallet API field name. */
+    [k: string]: Json
+  }): Promise<CallPrepared> { return this.req("POST", "/api/contract/call/prepare", body); }
   /**
    * Confirms a prepared contract call without independently checking it.
    * @param id - Preparation ID returned by the corresponding prepare method.
