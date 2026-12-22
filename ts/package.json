@@ -1,6 +1,6 @@
 {
   "name": "@bombyx/sdk",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Bombyx client SDK: address, transaction codec, order authorizations, contract IDL, node RPC and wallet bridge",
   "license": "Apache-2.0",
   "author": "Bombyx Labs <dev@bombyx.network>",

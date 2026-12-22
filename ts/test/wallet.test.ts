@@ -130,13 +130,13 @@ test("callContract and deploy", async () => {
     return summary(call, spent, k, {
       kind: "call", locked: amt(k.locked), refund_address: null, signers: [], program: c.program, accounts: c.accounts, data_hex: c.data,
       deposit: c.deposit ? { account: c.deposit.account, amount: amt(BigInt(c.deposit.amount)) } : null,
-      fuel_limit: Number(c.fuel_limit), fuel_price: Number(c.fuel_price), simulation: { ok: true },
+      gas_limit: Number(c.gas_limit), gas_price: Number(c.gas_price), simulation: { ok: true },
       change_address: k.changeAddress ? addressToText("dev", parseAddress(k.changeAddress, "dev")) : "",
     });
   })();
   const intent = {
     program: c.program, accounts: c.accounts, data: c.data,
-    deposit: c.deposit ? { account: c.deposit.account, amount: BigInt(c.deposit.amount) } : null, fuel_limit: BigInt(c.fuel_limit),
+    deposit: c.deposit ? { account: c.deposit.account, amount: BigInt(c.deposit.amount) } : null, gas_limit: BigInt(c.gas_limit),
   };
   const dep = txs.get("deploy") as Extract<Tx, { kind: "deploy" }>;
   const ds = spentOf("deploy");
@@ -161,7 +161,7 @@ test("callContract and deploy", async () => {
     assert.equal((await w.wallet.callContract(intent)).txid, txid(call));
     const body = w.seen.find((s) => s.url === "/api/contract/call/prepare")!.json as Record<string, unknown>;
     assert.equal(body.data_hex, c.data);
-    assert.equal(body.fuel_limit, Number(c.fuel_limit));
+    assert.equal(body.gas_limit, Number(c.gas_limit));
     assert.equal((await w.wallet.deploy(dep.code)).txid, txid(dep));
     assert.equal(w.confirms(), 2);
     const realCall = (await w.wallet.callContract(intent)).checked.fee;
@@ -180,7 +180,7 @@ test("callContract and deploy", async () => {
   const bad: [Record<string, unknown>, Record<string, unknown>][] = [
     [{ ...callPrep, locked: amt(BigInt((callPrep.locked as { atoms: string }).atoms) + 1n) }, { ...depPrep, program_id: "00".repeat(32) }],
     [{ ...callPrep, fee: amt(1n) }, { ...depPrep, locked: amt(1n) }],
-    [{ ...callPrep, fuel_limit: 1 }, { ...depPrep, code_bytes: 1 }],
+    [{ ...callPrep, gas_limit: 1 }, { ...depPrep, code_bytes: 1 }],
   ];
   for (const [cp, dp] of bad) {
     const w2 = await run(cp, dp);

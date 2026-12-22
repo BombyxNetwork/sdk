@@ -121,7 +121,7 @@ const CALL = S(
   ["accounts", { list: S(["id", "id"], ["writable", "bool"]), max: MAX_CALL_ACCOUNTS }],
   ["data", { bytes: MAX_CALL_DATA }],
   ["deposit", opt(S(["account", "u8"], ["amount", "amt"]))],
-  ["fuel_limit", "u64"], ["fuel_price", "u64"],
+  ["gas_limit", "u64"], ["gas_price", "u64"],
 );
 const OUTS: Spec = { list: OUTPUT, max: MAX_OUTPUTS };
 const INS: Spec = { ins: MAX_INPUTS };

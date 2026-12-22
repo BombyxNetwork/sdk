@@ -245,7 +245,7 @@ export type Action =
   /** AI service order action discriminator. */
   type: "expire" };
 /**
- * A contract invocation with ordered accounts, hexadecimal instruction data, and fuel limits.
+ * A contract invocation with ordered accounts, hexadecimal instruction data, and gas limits.
  */
 export interface Call {
 
@@ -269,11 +269,11 @@ export interface Call {
     /** Deposit as a decimal string in atoms. */
     amount: U64 } | null;
 
-  /** Maximum fuel units available to the call, as an unsigned decimal string. */
-  fuel_limit: U64;
+  /** Maximum gas units available to the call, as an unsigned decimal string. */
+  gas_limit: U64;
 
-  /** Price per fuel unit in atoms, as an unsigned decimal string. */
-  fuel_price: U64;
+  /** Price per gas unit in atoms, as an unsigned decimal string. */
+  gas_price: U64;
 }
 /**
  * A decoded coinbase, transfer, AI service order, contract deployment, or contract call transaction.
@@ -322,7 +322,7 @@ export type Tx =
   kind: "call";
   /** Signed inputs funding fees, deposits, or outputs. */
   funding: Input[];
-  /** Contract program, accounts, data, and fuel settings. */
+  /** Contract program, accounts, data, and gas settings. */
   call: Call;
   /** Explicit transaction outputs in encoded order. */
   outputs: Output[] };

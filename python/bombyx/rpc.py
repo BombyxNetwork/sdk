@@ -653,7 +653,7 @@ class NodeRpc:
             ValueError: The response is not valid JSON."""
         return self.call("getreceipts", _p(block_id=block_id))
 
-    def simulatecall(self, program: str, accounts: list, data_hex: str, fuel: int, deposit: dict | None = None,
+    def simulatecall(self, program: str, accounts: list, data_hex: str, gas: int, deposit: dict | None = None,
                      signers: list | None = None) -> dict:
         """Simulate a contract call without submitting a transaction.
 
@@ -661,7 +661,7 @@ class NodeRpc:
             program: Program ID as 64 hexadecimal digits.
             accounts: Ordered dictionaries with id and writable fields.
             data_hex: Encoded instruction data as hexadecimal text.
-            fuel: Maximum execution fuel units.
+            gas: Maximum execution gas units.
             deposit: Optional {account, amount}; account is a declared account index and amount is decimal atoms or an integer converted to text.
             signers: Optional signer addresses; the first is the refund address and is required for deposits.
 
@@ -676,7 +676,7 @@ class NodeRpc:
             KeyError: deposit has no amount field."""
         if deposit is not None:
             deposit = {**deposit, "amount": str(deposit["amount"])}
-        return self.call("simulatecall", _p(program=program, accounts=accounts, data_hex=data_hex, fuel=fuel,
+        return self.call("simulatecall", _p(program=program, accounts=accounts, data_hex=data_hex, gas=gas,
                                             deposit=deposit, signers=signers))
 
     def gettemplate(self, payee: str) -> dict:

@@ -109,8 +109,8 @@ test("contract calls sign only the checked call with change to the signer", () =
     ],
     data: "03" + "00".repeat(8),
     deposit: { account: 0, amount: "4000" },
-    fuel_limit: "20000",
-    fuel_price: "1",
+    gas_limit: "20000",
+    gas_price: "1",
   };
   const prepare = (change: string, data = call.data) => {
     const tx: Tx = {
@@ -126,8 +126,8 @@ test("contract calls sign only the checked call with change to the signer", () =
     accounts: call.accounts,
     data: call.data,
     deposit: { account: 0, amount: 4000n },
-    fuel_limit: 20000n,
-    fuel_price: 1n,
+    gas_limit: 20000n,
+    gas_price: 1n,
     maxFee: 23000n,
   };
   assert.throws(() => s.signCall(net, prepare("66".repeat(32)), intent), /change/i);

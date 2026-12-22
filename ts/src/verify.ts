@@ -111,7 +111,7 @@ export function checkPayment(p: Prepared, intent: PaymentIntent): Checked {
 }
 
 /**
- * Specifies the contract call, deposit, and optional fuel and fee constraints to check.
+ * Specifies the contract call, deposit, and optional gas and fee constraints to check.
  */
 export interface CallIntent {
   /** Expected program ID as 64 lowercase hexadecimal digits. */
@@ -130,20 +130,20 @@ export interface CallIntent {
   account: number;
   /** Deposit value in bigint atoms. */
   amount: bigint } | null;
-  /** Exact allowed fuel limit in fuel units, if supplied; otherwise this check does not constrain it. */
-  fuel_limit?: bigint;
-  /** Exact allowed fuel price in bigint atoms per fuel unit, if supplied. */
-  fuel_price?: bigint;
+  /** Exact allowed gas limit in gas units, if supplied; otherwise this check does not constrain it. */
+  gas_limit?: bigint;
+  /** Exact allowed gas price in bigint atoms per gas unit, if supplied. */
+  gas_price?: bigint;
   /** Maximum accepted transaction fee in bigint atoms; omitted means no fee cap. */
   maxFee?: bigint;
 }
 
 /**
  * Checks that a prepared contract call matches its intended program, accounts, data, and deposit.
- * Optional fuel constraints must match when supplied; outputs must be change to at most one address.
+ * Optional gas constraints must match when supplied; outputs must be change to at most one address.
  * The change address is reported but is not checked for wallet ownership; signatures and spent-output provenance are not verified.
  * @param p - Wallet-prepared transaction and claimed spent outputs.
- * @param intent - Expected call details; deposit, fuel price, and fee cap use bigint atoms, while fuel limit is in fuel units.
+ * @param intent - Expected call details; deposit, gas price, and fee cap use bigint atoms, while gas limit is in gas units.
  * @returns The decoded call, deposited amount, change, and fee calculated from the supplied spent outputs.
  * @throws BombyxError if decoding fails, the transaction or claimed ID differs, input ownership or outputs fail checks, call details differ, outputs plus deposit exceed inputs, or the fee exceeds the cap.
  */
@@ -155,8 +155,8 @@ export function checkCall(p: Prepared, intent: CallIntent): Checked {
     c.data === intent.data.toLowerCase() &&
     c.accounts.length === intent.accounts.length &&
     c.accounts.every((a, i) => a.id === intent.accounts[i]!.id && a.writable === intent.accounts[i]!.writable) &&
-    (intent.fuel_limit === undefined || BigInt(c.fuel_limit) === intent.fuel_limit) &&
-    (intent.fuel_price === undefined || BigInt(c.fuel_price) === intent.fuel_price);
+    (intent.gas_limit === undefined || BigInt(c.gas_limit) === intent.gas_limit) &&
+    (intent.gas_price === undefined || BigInt(c.gas_price) === intent.gas_price);
   if (!same) fail("mismatch", "call does not match the intent");
   const want = intent.deposit ?? null;
   const got = c.deposit;

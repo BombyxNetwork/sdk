@@ -19,7 +19,7 @@ from .tx import (decode_output, decode_tx, encode_output, encode_stripped, encod
                  wtxid)
 from .verify import Checked, check_call, check_deploy, check_payment
 
-__version__ = "0.3.2"
+__version__ = "0.4.0"
 from ._http import ApiError
 from .client import BatchClient
 from .explorer import Explorer

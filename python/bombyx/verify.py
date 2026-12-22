@@ -122,7 +122,7 @@ def check_payment(p: dict, to: str, amount: int, max_fee: int | None = None) -> 
 
 
 def check_call(p: dict, program: str, accounts: list, data: str, deposit: dict | None = None,
-               fuel_limit: int | None = None, fuel_price: int | None = None, max_fee: int | None = None) -> Checked:
+               gas_limit: int | None = None, gas_price: int | None = None, max_fee: int | None = None) -> Checked:
     """Check that a prepared contract call matches the requested call and deposit.
 
     Args:
@@ -133,8 +133,8 @@ def check_call(p: dict, program: str, accounts: list, data: str, deposit: dict |
         data: Expected instruction bytes as hexadecimal text; case is ignored.
         deposit: Expected zero-based ``account`` index and ``amount`` in integer atoms,
             or ``None`` to require no deposit.
-        fuel_limit: Expected fuel-unit limit, or ``None`` to leave it unchecked.
-        fuel_price: Expected integer atoms per fuel unit, or ``None`` to leave it
+        gas_limit: Expected gas-unit limit, or ``None`` to leave it unchecked.
+        gas_price: Expected integer atoms per gas unit, or ``None`` to leave it
             unchecked.
         max_fee: Maximum calculated fee in integer atoms, or ``None`` for no cap.
 
@@ -151,8 +151,8 @@ def check_call(p: dict, program: str, accounts: list, data: str, deposit: dict |
     c = tx["call"]
     same = (c["program"] == program and c["data"] == data.lower()
             and [(a["id"], a["writable"]) for a in c["accounts"]] == [(a["id"], a["writable"]) for a in accounts]
-            and (fuel_limit is None or int(c["fuel_limit"]) == fuel_limit)
-            and (fuel_price is None or int(c["fuel_price"]) == fuel_price))
+            and (gas_limit is None or int(c["gas_limit"]) == gas_limit)
+            and (gas_price is None or int(c["gas_price"]) == gas_price))
     if not same:
         fail("mismatch", "call does not match the intent")
     got = c["deposit"]

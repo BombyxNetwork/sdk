@@ -331,7 +331,7 @@ class Wallet(JsonApi):
         """Prepare a contract call without local intent checks.
 
         Args:
-            req: Wallet API call request with program, accounts, data_hex, and optional deposit, fuel_limit, fuel_price, fee_atoms, or from_index; amount and fee fields use decimal atoms.
+            req: Wallet API call request with program, accounts, data_hex, and optional deposit, gas_limit, gas_price, fee_atoms, or from_index; amount and fee fields use decimal atoms.
 
         Returns:
             The prepared signed transaction, spent outputs, summary, and simulation information.
@@ -545,7 +545,7 @@ class Wallet(JsonApi):
         return self._finish(p, c, approve, self.send_confirm)
 
     def call_contract(self, program: str, accounts: list, data_hex: str, deposit: dict | None = None,
-                      fuel_limit: int | None = None, fuel_price: int | None = None, fee_atoms: int | None = None,
+                      gas_limit: int | None = None, gas_price: int | None = None, fee_atoms: int | None = None,
                       max_fee: int | None = None, approve: Callable[[dict, Checked], bool] | None = None,
                       from_index: int | None = None) -> SentTx:
         """Check and confirm a contract call prepared by the wallet.
@@ -557,8 +557,8 @@ class Wallet(JsonApi):
             accounts: Ordered dictionaries with id and writable fields.
             data_hex: Encoded instruction data as hexadecimal text.
             deposit: Optional {account, amount}, with a declared account index and positive integer atoms.
-            fuel_limit: Optional execution fuel limit checked against the signed call.
-            fuel_price: Optional integer atoms per fuel unit checked against the signed call.
+            gas_limit: Optional execution gas limit checked against the signed call.
+            gas_price: Optional integer atoms per gas unit checked against the signed call.
             fee_atoms: Optional exact requested integer transaction fee in atoms.
             max_fee: Optional maximum accepted total integer fee in atoms.
             approve: Optional callback (prepared, checked) -> bool; false declines confirmation.
@@ -578,7 +578,7 @@ class Wallet(JsonApi):
                "data_hex": data_hex}
         if deposit is not None:
             req["deposit"] = {"account": deposit["account"], "amount": str(_amount(deposit["amount"], "deposit"))}
-        for k, v in (("fuel_limit", fuel_limit), ("fuel_price", fuel_price)):
+        for k, v in (("gas_limit", gas_limit), ("gas_price", gas_price)):
             if v is not None:
                 req[k] = v
         if fee_atoms is not None:
@@ -586,12 +586,12 @@ class Wallet(JsonApi):
         if from_index is not None:
             req["from_index"] = _index(from_index)
         p = self.call_prepare(req)
-        c = check_call(p, program, accounts, data_hex, deposit, fuel_limit, fuel_price, max_fee)
+        c = check_call(p, program, accounts, data_hex, deposit, gas_limit, gas_price, max_fee)
         if fee_atoms is not None and c.fee != fee_atoms:
             fail("mismatch", f"fee {c.fee} differs from the requested {fee_atoms}")
         call = c.tx["call"]
         if (p.get("kind") != "call" or p.get("program") != call["program"] or p.get("data_hex") != call["data"]
-                or p.get("fuel_limit") != int(call["fuel_limit"]) or p.get("fuel_price") != int(call["fuel_price"])):
+                or p.get("gas_limit") != int(call["gas_limit"]) or p.get("gas_price") != int(call["gas_price"])):
             fail("mismatch", "wallet shows a different call")
         _shown(p, "locked", c.locked)
         self._common(p, c, net)

@@ -134,10 +134,10 @@ export type CallPrepared = PreparedBase & {
   account: number;
   /** Deposit amount in decimal atoms and BOMX text. */
   amount: AmountJson } | null;
-  /** Maximum fuel units permitted for execution. */
-  fuel_limit: number;
-  /** Price in atoms per fuel unit. */
-  fuel_price: number;
+  /** Maximum gas units permitted for execution. */
+  gas_limit: number;
+  /** Price in atoms per gas unit. */
+  gas_price: number;
   /** Simulation result reported by the wallet. */
   simulation: Json;
 };
@@ -625,7 +625,7 @@ export class Wallet {
 
   /**
    * Prepares a contract call without independently checking its summary.
-   * @param body - Wallet API call fields: program, ordered accounts, data_hex, optional deposit, fuel_limit, fuel_price, fee_atoms, and from_index; deposit amount and fee_atoms are decimal atoms.
+   * @param body - Wallet API call fields: program, ordered accounts, data_hex, optional deposit, gas_limit, gas_price, fee_atoms, and from_index; deposit amount and fee_atoms are decimal atoms.
    * @returns The prepared transaction, simulation, and call summary.
    * @throws HttpError if the wallet API returns a non-2xx response or invalid JSON; fetch errors if the request fails.
    */
@@ -667,7 +667,7 @@ export class Wallet {
 
   /**
    * Prepares, checks, reviews, and confirms a contract call.
-   * @param intent - Program, ordered accounts, instruction hex, and optional deposit, fuel settings, exact fee, and fromIndex; amounts are bigint atoms and fuel_price is atoms per fuel unit. A fromIndex restricts funding and change to that wallet address.
+   * @param intent - Program, ordered accounts, instruction hex, and optional deposit, gas settings, exact fee, and fromIndex; amounts are bigint atoms and gas_price is atoms per gas unit. A fromIndex restricts funding and change to that wallet address.
    * @param opts - Optional maximum fee in bigint atoms and review callback; returning false rejects confirmation.
    * @returns The confirmed txid, checked amounts, and prepared call.
    * @throws BombyxError for invalid values, mismatched transaction or summary fields, an exceeded fee cap, or a rejected review; errors from the review callback; HttpError or fetch errors if a wallet API request fails.
@@ -680,8 +680,8 @@ export class Wallet {
     const { network } = await this.network();
     const b: { [k: string]: Json } = { program: intent.program, accounts: intent.accounts, data_hex: intent.data.toLowerCase() };
     if (intent.deposit) b.deposit = { account: intent.deposit.account, amount: parseDec(intent.deposit.amount.toString(), "deposit", MAX_AMOUNT).toString() };
-    if (intent.fuel_limit !== undefined) b.fuel_limit = u53(intent.fuel_limit, "fuel_limit");
-    if (intent.fuel_price !== undefined) b.fuel_price = u53(intent.fuel_price, "fuel_price");
+    if (intent.gas_limit !== undefined) b.gas_limit = u53(intent.gas_limit, "gas_limit");
+    if (intent.gas_price !== undefined) b.gas_price = u53(intent.gas_price, "gas_price");
     if (intent.fee !== undefined) b.fee_atoms = parseDec(intent.fee.toString(), "fee").toString();
     if (intent.fromIndex !== undefined) b.from_index = u53(intent.fromIndex, "fromIndex");
     const p = await this.callPrepare(b);
@@ -696,7 +696,7 @@ export class Wallet {
       if (p.deposit.account !== call.deposit.account) mismatch("deposit account");
       same(amountOf(p.deposit.amount, "deposit"), BigInt(call.deposit.amount), "deposit");
     }
-    if (BigInt(p.fuel_limit) !== BigInt(call.fuel_limit) || BigInt(p.fuel_price) !== BigInt(call.fuel_price)) mismatch("fuel");
+    if (BigInt(p.gas_limit) !== BigInt(call.gas_limit) || BigInt(p.gas_price) !== BigInt(call.gas_price)) mismatch("gas");
     if (intent.fee !== undefined) same(c.fee, intent.fee, "requested fee");
     await checkFrom(this, p, c, network, intent.fromIndex);
     return this.finish(p, c, opts, () => this.callConfirm(p.id));

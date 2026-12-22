@@ -66,10 +66,13 @@ def chain_phase():
                                  from_index=auth_index)
     ok("simulation ok", call.prepared["simulation"]["ok"], True)
     ok("call signer = authority", parse_address(call.prepared["refund_address"], net).hex(), authority)
-    confirmed(call.txid)
+    call_tx = confirmed(call.txid)
     ok("mint account balance = deposit", int((rpc.getaccount(mint) or {}).get("balance", -1)), deposit["amount"])
+    receipt = next(r for r in rpc.getreceipts(call_tx["block"]) if r["tx"] == call_tx["index"])
+    refund = (int(call.prepared["gas_limit"]) - receipt["gas_used"]) * int(call.prepared["gas_price"])
+    ok("unused gas refunded", sum(int(o["amount"]) for o in receipt["appended"]), refund)
 
-    spent = 150_000_000 + pay.checked.fee + dep.checked.locked + dep.checked.fee + call.checked.locked + call.checked.fee
+    spent = 150_000_000 + pay.checked.fee + dep.checked.locked + dep.checked.fee + call.checked.locked + call.checked.fee - refund
     ok("wallet on chain after 3 txs", on_chain(), start - spent)
 
     print("[py] == pair with the bridge (address holding the remaining coins)")

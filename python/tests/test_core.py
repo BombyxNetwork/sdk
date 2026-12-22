@@ -255,14 +255,14 @@ class Verify(Base):
         call = TXS["call"]
         c = call["call"]
         dep = {"account": c["deposit"]["account"], "amount": int(c["deposit"]["amount"])} if c["deposit"] else None
-        kw = dict(program=c["program"], accounts=c["accounts"], data=c["data"], deposit=dep, fuel_limit=int(c["fuel_limit"]))
+        kw = dict(program=c["program"], accounts=c["accounts"], data=c["data"], deposit=dep, gas_limit=int(c["gas_limit"]))
         p = prepared(call, self.spent)
         r = b.check_call(p, **kw)
         outs = sum(int(o["value"]) for o in call["outputs"])
         self.assertEqual(r.fee + r.locked + outs, r.inputs_total)
         self.assertEqual(r.locked, dep["amount"] if dep else 0)
         self.rejects(lambda: b.check_call(p, **{**kw, "data": c["data"] + "00"}), "mismatch")
-        self.rejects(lambda: b.check_call(p, **{**kw, "fuel_limit": 1}), "mismatch")
+        self.rejects(lambda: b.check_call(p, **{**kw, "gas_limit": 1}), "mismatch")
         self.rejects(lambda: b.check_call(p, **{**kw, "deposit": None if dep else {"account": 0, "amount": 1}}), "mismatch")
         flipped = [{"id": a["id"], "writable": not a["writable"]} for a in c["accounts"]]
         self.rejects(lambda: b.check_call(p, **{**kw, "accounts": flipped}), "mismatch")

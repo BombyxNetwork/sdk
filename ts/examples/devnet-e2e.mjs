@@ -56,11 +56,14 @@ async function chainPhase() {
   const call = await wallet.callContract({ program, accounts: [{ id: mint, writable: true }], data: toHex(data), deposit }, { maxFee: 50_000_000n });
   ok("simulation ok", call.prepared.simulation.ok, true);
   ok("call signer = authority", call.prepared.refund_address && toHex(parseAddress(call.prepared.refund_address, network)), authority);
-  await confirmed(call.txid);
+  const callTx = await confirmed(call.txid);
   const acct = await rpc.getAccount(mint);
   ok("mint account balance = deposit", acct && BigInt(acct.balance), deposit.amount);
+  const receipt = (await rpc.getReceipts(callTx.block)).find((r) => r.tx === callTx.index);
+  const refund = BigInt(call.prepared.gas_limit - receipt.gas_used) * BigInt(call.prepared.gas_price);
+  ok("unused gas refunded", receipt.appended.reduce((s, o) => s + BigInt(o.amount), 0n), refund);
 
-  const spent = 150_000_000n + pay.checked.fee + dep.checked.locked + dep.checked.fee + call.checked.locked + call.checked.fee;
+  const spent = 150_000_000n + pay.checked.fee + dep.checked.locked + dep.checked.fee + call.checked.locked + call.checked.fee - refund;
   ok("wallet on chain after 3 txs", await onChain(), start - spent);
 
   console.log("[ts] == pair with the bridge (address holding the remaining coins)");

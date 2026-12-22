@@ -111,14 +111,14 @@ test("checkCall and checkDeploy", () => {
   const intent = {
     program: c.program, accounts: c.accounts, data: c.data,
     deposit: c.deposit ? { account: c.deposit.account, amount: BigInt(c.deposit.amount) } : null,
-    fuel_limit: BigInt(c.fuel_limit),
+    gas_limit: BigInt(c.gas_limit),
   };
   const r = checkCall(prepared(call, spent), intent);
   const outs = call.outputs.reduce((n, o) => n + BigInt(o.value), 0n);
   assert.equal(r.fee + r.locked + outs, r.inputsTotal);
   assert.equal(r.locked, c.deposit ? BigInt(c.deposit.amount) : 0n);
   rejects(() => checkCall(prepared(call, spent), { ...intent, data: c.data + "00" }), "mismatch");
-  rejects(() => checkCall(prepared(call, spent), { ...intent, fuel_limit: 1n }), "mismatch");
+  rejects(() => checkCall(prepared(call, spent), { ...intent, gas_limit: 1n }), "mismatch");
   rejects(() => checkCall(prepared(call, spent), { ...intent, deposit: c.deposit ? null : { account: 0, amount: 1n } }), "mismatch");
   rejects(() => checkCall(prepared(call, spent), { ...intent, accounts: c.accounts.map((a) => ({ ...a, writable: !a.writable })) }), "mismatch");
 

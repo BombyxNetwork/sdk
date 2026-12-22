@@ -173,8 +173,8 @@ export interface ExplorerLock {
   receipt?: {
   /** Whether the operation succeeded. */
    ok: boolean;
-  /** Fuel units consumed by execution. */
-   fuel_used: number;
+  /** Gas units consumed by execution. */
+   gas_used: number;
   /** Contract log payloads encoded as hexadecimal text. */
    logs: string[];
   /** Program IDs identifying the source of each corresponding log. */

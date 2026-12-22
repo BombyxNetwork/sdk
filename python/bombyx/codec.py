@@ -72,7 +72,7 @@ _CALL = _s(("program", "id"),
            ("accounts", ("list", _s(("id", "id"), ("writable", "bool")), MAX_CALL_ACCOUNTS)),
            ("data", ("bytes", MAX_CALL_DATA, None)),
            ("deposit", _opt(_s(("account", "u8"), ("amount", "amt")))),
-           ("fuel_limit", "u64"), ("fuel_price", "u64"))
+           ("gas_limit", "u64"), ("gas_price", "u64"))
 _OUTS = ("list", OUTPUT, MAX_OUTPUTS)
 _INS = ("ins", MAX_INPUTS)
 TX: tuple[str, str, dict[str, tuple[int, list]]] = _u("kind",

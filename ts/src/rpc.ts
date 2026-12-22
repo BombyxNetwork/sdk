@@ -375,8 +375,8 @@ export type BlockRef = number | Hex48;
   tx: number;
   /** Whether the operation succeeded. */
    ok: boolean;
-  /** Fuel units consumed by execution. */
-   fuel_used: number;
+  /** Gas units consumed by execution. */
+   gas_used: number;
   /** Contract execution exit code. */
    exit_code: number;
   /** Error description or details when the operation fails. */
@@ -408,8 +408,8 @@ export type BlockRef = number | Hex48;
    writable: boolean }[];
   /** Account or call data encoded as hexadecimal text. */
   data_hex: string;
-  /** Maximum fuel units available to the simulation. */
-  fuel: number;
+  /** Maximum gas units available to the simulation. */
+  gas: number;
   /** Optional deposit into an account in the ordered access list. */
   deposit?: {
   /** Zero-based index of the deposit destination in accounts. */
@@ -427,8 +427,8 @@ export type BlockRef = number | Hex48;
    height: number;
   /** Whether the operation succeeded. */
    ok: boolean;
-  /** Fuel units consumed by execution. */
-   fuel_used: number;
+  /** Gas units consumed by execution. */
+   gas_used: number;
   /** Contract execution exit code. */
    exit_code: number;
   /** Error description or details when the operation fails. */
@@ -844,13 +844,13 @@ export class NodeRpc {
   getReceipts(blockId: Hex48): Promise<ContractReceipt[] | null> { return this.call("getreceipts", [blockId]); }
   /**
    * Simulates a contract call against the node’s current state.
-   * @param a - Program, ordered account access list, call data, fuel limit, and optional deposit and signers.
+   * @param a - Program, ordered account access list, call data, gas limit, and optional deposit and signers.
    * @returns Execution outcome and proposed account changes without persisting them.
    * @throws HttpError if the response is non-successful or contains invalid JSON; transport errors propagate.
    * @throws RpcError if the node reports an RPC error or the response envelope is invalid.
    */
   simulateCall(a: SimulateArgs): Promise<SimulateResult> {
-    const p: { [k: string]: Json } = { program: a.program, accounts: a.accounts, data_hex: a.data_hex, fuel: a.fuel };
+    const p: { [k: string]: Json } = { program: a.program, accounts: a.accounts, data_hex: a.data_hex, gas: a.gas };
     if (a.deposit) p.deposit = a.deposit;
     if (a.signers) p.signers = a.signers;
     return this.call("simulatecall", p);
