@@ -608,8 +608,7 @@ class ReviewDecisions(unittest.TestCase):
 
 class FetchAccount(unittest.TestCase):
     def test_decodes_with_registered_idl(self):
-        from pathlib import Path
-        idl_text = json.loads((Path(__file__).resolve().parents[3] / "chain/vectors/idl.json").read_text())["idl"]
+        idl_text = load("idl.json")["idl"]
         prog, acct = "11" * 32, "22" * 32
         meta = b.program_meta_id(prog)
         holder = "41" + "05" * 32 + "06" * 32 + "5802000000000000"

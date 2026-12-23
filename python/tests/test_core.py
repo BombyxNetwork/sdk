@@ -120,6 +120,12 @@ class Vectors(Base):
     def test_idl(self):
         f = load("idl.json")
         idl = b.parse_idl(f["idl"])
+        for c in f["types"]:
+            text = f["idl"].replace('"type":"bytes(32)"', '"type":"' + c["type"] + '"')
+            if c["valid"]:
+                b.parse_idl(text)
+            else:
+                self.rejects(lambda: b.parse_idl(text), "idl")
         for c in f["encode"]:
             self.assertEqual(b.encode_instruction(idl, c["instruction"], c["args"]).hex(), c["data"])
         why = {"missing argument": "argument", "unknown argument": "argument", "sign": "decimal", "leading zero": "decimal",

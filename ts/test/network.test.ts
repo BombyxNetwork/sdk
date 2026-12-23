@@ -222,7 +222,7 @@ test("client bridge", async () => {
 });
 
 test("fetchAccount decodes with the registered IDL", async () => {
-  const idlText = JSON.parse(readFileSync(new URL("../../../../chain/vectors/idl.json", import.meta.url), "utf8")).idl as string;
+  const idlText = JSON.parse(readFileSync(new URL("idl.json", new URL("../../../bombyx/chain/vectors/", import.meta.url)), "utf8")).idl as string;
   const prog = "11".repeat(32);
   const meta = programMetaId(prog);
   const holder = "41" + "05".repeat(32) + "06".repeat(32) + "5802000000000000";

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from ._bytes import Tag, fail, from_hex, le, tagged_hash32
 from .address import parse_address
 
-_MAX_LEN, _MAX_NAME, _MAX_BYTES, _MAX_ARRAY = 16 * 1024, 64, 255, 1024
+_MAX_LEN, _MAX_NAME, _MAX_BYTES, _MAX_ARRAY = 16 * 1024, 64, 255, 8192
 _TOPIC_LEN, _MAX_EVENT_DATA, _CUSTOM_BASE = 8, 1024, 100
 MAX_SEEDS, MAX_SEED_LEN = 16, 32
 ACCOUNT_OVERHEAD_BYTES, STORAGE_ATOMS_PER_BYTE = 400, 1_000

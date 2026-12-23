@@ -5,7 +5,7 @@ import type { Hex32, Hex48 } from "./tx.js";
 const MAX_LEN = 16 * 1024;
 const MAX_NAME = 64;
 const MAX_BYTES = 255;
-const MAX_ARRAY = 1024;
+const MAX_ARRAY = 8192;
 const TOPIC_LEN = 8;
 const MAX_EVENT_DATA = 1024;
 const CUSTOM_BASE = 100;

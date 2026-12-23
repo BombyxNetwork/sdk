@@ -141,6 +141,11 @@ test("idl.json", () => {
     "not decimal": "decimal", "u64 overflow": "range", "u8 overflow": "range", "bytes without hex:/text: prefix": "format",
     "bytes(32) too long": "size", "unknown instruction": "instruction",
   };
+  for (const c of f.types) {
+    const text = f.idl.replace('"type":"bytes(32)"', `"type":"${c.type}"`);
+    if (c.valid) parseIdl(text);
+    else rejects(() => parseIdl(text), "idl");
+  }
   for (const c of f.invalid) rejects(() => encodeInstruction(idl, c.instruction, c.args), why[c.why]);
   for (const c of f.events) assert.deepEqual(decodeEvent(idl, fromHex(c.log)), c.event);
   for (const c of f.accounts) assert.deepEqual(decodeAccount(idl, fromHex(c.data)), c.account);
