@@ -140,8 +140,8 @@ def encode_auth(a: dict) -> bytes:
 
     Args:
         a: Mapping containing only ``policy`` and ``signature`` as lowercase
-            hex; the policy is 2 594 bytes starting with 0101 and the
-            signature is 4 627 bytes.
+            hex; the policy is 1 954 bytes starting with 0103 and the
+            signature is 3 309 bytes.
 
     Returns:
         Length-prefixed policy bytes followed by length-prefixed signature bytes.
@@ -170,7 +170,7 @@ def auth_signer(a: dict) -> str:
     """Derive the address hash of an authorization's single-key policy.
 
     Args:
-        a: Authorization mapping containing a 2 594-byte lowercase hex policy;
+        a: Authorization mapping containing a 1 954-byte lowercase hex policy;
             the signature is not examined.
 
     Returns:

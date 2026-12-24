@@ -18,17 +18,21 @@ export const NETWORK_NAME: Record<Network, string> = { main: "bombyx-mainnet", t
 export const HRP: Record<Network, string> = { main: "bx", test: "tbx", dev: "dbx" };
 
 /**
- * ML-DSA-87 public-key length in bytes: 2592.
+ * Policy algorithm number of ML-DSA-65: 3.
  */
-export const PUBKEY_LEN = 2592;
+export const ALG_ML_DSA_65 = 3;
 /**
- * Single-key policy length in bytes, including the two-byte `01 01` prefix.
+ * ML-DSA-65 public-key length in bytes: 1952.
+ */
+export const PUBKEY_LEN = 1952;
+/**
+ * Single-key policy length in bytes, including the two-byte `01 03` prefix.
  */
 export const POLICY_LEN = 2 + PUBKEY_LEN;
 /**
- * ML-DSA-87 signature length in bytes: 4627.
+ * ML-DSA-65 signature length in bytes: 3309.
  */
-export const SIG_LEN = 4627;
+export const SIG_LEN = 3309;
 
 /**
  * Derives a 48-byte chain ID from the full UTF-8 chain name.
@@ -51,13 +55,13 @@ export function networkOf(name: string): Network {
 
 /**
  * Validates the length and prefix of a single-key authorization policy.
- * @param policy - Bytes in the form `01 01` followed by a 2592-byte ML-DSA-87 public key.
+ * @param policy - Bytes in the form `01 03` followed by a 1952-byte ML-DSA-65 public key.
  * @param what - Label included in validation errors; defaults to `policy`.
  * @returns Nothing if the policy has the required encoding.
  * @throws BombyxError - With code `format` for an incorrect length or prefix.
  */
 export function checkPolicy(policy: Uint8Array, what = "policy"): void {
-  if (policy.length !== POLICY_LEN || policy[0] !== 1 || policy[1] !== 1) fail("format", `${what}: policy must be 01 01 ‖ 2592-byte key`);
+  if (policy.length !== POLICY_LEN || policy[0] !== 1 || policy[1] !== ALG_ML_DSA_65) fail("format", `${what}: policy must be 01 03 ‖ ${PUBKEY_LEN}-byte key`);
 }
 
 /**
@@ -84,7 +88,7 @@ export function checkSpendPolicy(p: Uint8Array, what = "policy"): {
   if (p[0] === 1) return (checkPolicy(p, what), null);
   if (p[0] !== 2 || p.length < 4) return fail("format", `${what}: unknown policy version`);
   const [m, n, alg] = [p[1]!, p[2]!, p[3]!];
-  if (alg !== 1) fail("format", `${what}: unknown signature algorithm ${alg}`);
+  if (alg !== ALG_ML_DSA_65) fail("format", `${what}: unknown signature algorithm ${alg}`);
   if (n < 2 || n > MAX_KEYS) fail("format", `${what}: n must be 2..=7`);
   if (m < 1 || m > n) fail("format", `${what}: m must be 1..=n`);
   if (p.length !== 4 + n * PUBKEY_LEN) fail("format", `${what}: threshold policy length ${p.length}`);

@@ -104,7 +104,7 @@ export function authMessage(chainId: Uint8Array, order: Hex48, kind: AuthKind, f
 
 /**
  * Encodes a single-key policy and signature with their byte-length prefixes.
- * @param a - Lowercase hexadecimal policy and ML-DSA-87 signature.
+ * @param a - Lowercase hexadecimal policy and ML-DSA-65 signature.
  * @returns The binary authorization.
  * @throws BombyxError if fields, hexadecimal text, policy format, or signature length are invalid.
  */
@@ -202,7 +202,7 @@ export function formatAuthFile(f: AuthFile): string {
  * @param order - Expected AI service order ID.
  * @param kind - Expected authorization purpose.
  * @param fields - Expected canonical fields; amounts are decimal atoms.
- * @returns The 48-byte digest for verification by an ML-DSA-87 implementation.
+ * @returns The 48-byte digest for verification by an ML-DSA-65 implementation.
  * @throws BombyxError with code `mismatch` if the request or signer differs, or a validation code if the policy or message fields are invalid.
  */
 export function checkAuthFile(f: AuthFile, chainId: Uint8Array, signer: Hex32, order: Hex48, kind: AuthKind, fields: AuthFields): Uint8Array {

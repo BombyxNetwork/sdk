@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const entries = [["index", "@bombyx/sdk"], ["node", "@bombyx/sdk/node"], ["signing", "@bombyx/sdk/signing"]];
 const groups = [
-  ["Addresses", "地址", `Network NETWORKS NETWORK_NAME HRP PUBKEY_LEN POLICY_LEN SIG_LEN chainId networkOf checkPolicy
+  ["Addresses", "地址", `Network NETWORKS NETWORK_NAME HRP ALG_ML_DSA_65 PUBKEY_LEN POLICY_LEN SIG_LEN chainId networkOf checkPolicy
     MAX_KEYS MAX_POLICY_LEN checkSpendPolicy addressOfPolicy addressToText addressFromText parseAddress`],
   ["Transactions", "交易", `Hex48 Hex32 U64 Prev Input Auth Terms Lock Output Receipt Action Call Tx encodeTx encodeStripped
     decodeTx txid wtxid signedInputs encodeOutput decodeOutput sighash`],
@@ -20,7 +20,7 @@ const groups = [
   ["Node RPC", "节点 RPC", `RpcError RpcCode MAX_BATCH Params RpcCall BatchResult BlockRef NodeInfo PeersInfo HeaderFields
     BlockPlace BlockHeader MinedEntry BlockSummary BlockV1 BlockV2 TxInfo TxStatus Utxo SeatStatus
     SeatInfo Settlement AddressTxs TestTxResult FeeEstimate OutRef OrderInfo Role OrdersOf AccountState
-    AccountInfo ContractReceipt SimulateArgs SimulateResult Template SubmitResult AddressValidation
+    AccountInfo PolicyInfo ContractReceipt SimulateArgs SimulateResult Template SubmitResult AddressValidation
     RpcOptions NodeRpc TipEvent TxEvent AddrEvent WebSocketLike SocketOptions Subscription RpcSocket`],
   ["Explorer", "区块浏览器", `ExplorerStats ExplorerBlock ExplorerBlockDetail ExplorerSeat ExplorerLock ExplorerTx ExplorerAccount
     ExplorerAddress ExplorerOrder SupplyRange SearchHit Page Explorer`],

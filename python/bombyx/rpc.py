@@ -433,6 +433,23 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("getutxos", _p(address=address))
+    def getpolicy(self, address: str) -> dict | None:
+        """Read the spend policy an address registered on the best chain.
+
+        Later spends from a registered address can use reference witnesses.
+
+        Args:
+            address: Network Bech32m address or 64 hexadecimal digits.
+
+        Returns:
+            ``{"policy": hex, "height": int}``, or None if the address has not spent yet.
+
+        Raises:
+            RpcError: The node rejects the request or returns a malformed RPC response.
+            ApiError: The HTTP request is rejected.
+            OSError: The connection fails or times out.
+            ValueError: The response is not valid JSON."""
+        return self.call("getpolicy", _p(address=address))
 
     def getaddresstxs(self, address: str, before: str | None = None, limit: int = 50) -> dict:
         """Page through best-chain transactions involving an address.

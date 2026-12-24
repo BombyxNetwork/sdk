@@ -369,6 +369,12 @@ export type BlockRef = number | Hex48;
  export type AccountInfo = AccountState & {
 /** Identifier of this entity. */
  id: Hex32 };
+/** Spend policy an address registered with its first signed spend. */
+ export type PolicyInfo = {
+/** Encoded spend policy as hexadecimal text. */
+ policy: string;
+/** Ledger height of the block that registered the policy. */
+ height: number };
 /** Execution receipt for a contract transaction in a block. */
  export interface ContractReceipt {
   /** Zero-based transaction index within the block. */
@@ -706,6 +712,14 @@ export class NodeRpc {
    * @throws RpcError if the node reports an RPC error or the response envelope is invalid.
    */
   getUtxos(address: string): Promise<Utxo[]> { return this.call("getutxos", [address]); }
+  /**
+   * Reads the spend policy an address registered on the best chain; later spends from it can use reference witnesses.
+   * @param address - Address accepted by the node RPC.
+   * @returns The registered policy and its ledger height, or null if the address has not spent yet.
+   * @throws HttpError if the response is non-successful or contains invalid JSON; transport errors propagate.
+   * @throws RpcError if the node reports an RPC error or the response envelope is invalid.
+   */
+  getPolicy(address: string): Promise<PolicyInfo | null> { return this.call("getpolicy", [address]); }
   /**
    * Reads a page of confirmed transactions involving an address.
    * @param address - Address accepted by the node RPC.

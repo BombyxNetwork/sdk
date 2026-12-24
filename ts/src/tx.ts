@@ -23,13 +23,14 @@ export interface Prev {
   /** Zero-based output index in the referenced transaction. */
   index: number }
 /**
- * A spending input with a single-key or threshold witness encoded as lowercase hexadecimal.
+ * A spending input with a single-key, threshold, or reference witness encoded as lowercase hexadecimal.
  * Threshold witnesses contain exactly `m` signatures with strictly increasing, zero-based `key_index` values.
+ * A reference witness omits `policy`: the spender's address registered it with an earlier signed spend, and the chain resolves it from there.
  */
 export type Input = Prev & ({
   /** Spending policy as lowercase hexadecimal. */
   policy: string;
-  /** ML-DSA-87 signature as lowercase hexadecimal. */
+  /** ML-DSA-65 signature as lowercase hexadecimal. */
   signature: string } | {
   /** Spending policy as lowercase hexadecimal. */
   policy: string;
@@ -37,15 +38,21 @@ export type Input = Prev & ({
   sigs: {
     /** Zero-based public-key index in the threshold policy. */
     key_index: number;
-    /** ML-DSA-87 signature as lowercase hexadecimal. */
+    /** ML-DSA-65 signature as lowercase hexadecimal. */
+    signature: string }[] } | {
+  /** 1–7 signatures checked against the registered policy; a single-key policy takes one with `key_index` 0. */
+  sigs: {
+    /** Zero-based public-key index in the registered policy. */
+    key_index: number;
+    /** ML-DSA-65 signature as lowercase hexadecimal. */
     signature: string }[] });
 /**
- * A single-key off-chain authorization containing a hexadecimal policy and ML-DSA-87 signature.
+ * A single-key off-chain authorization containing a hexadecimal policy and ML-DSA-65 signature.
  */
 export interface Auth {
   /** Single-key policy as lowercase hexadecimal, including its two-byte prefix. */
   policy: string;
-  /** ML-DSA-87 signature as lowercase hexadecimal. */
+  /** ML-DSA-65 signature as lowercase hexadecimal. */
   signature: string }
 /**
  * Defines the participants, atom-denominated amounts, and block-count time windows of an AI service order.

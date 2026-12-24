@@ -1,14 +1,14 @@
-import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { entropyToMnemonic, mnemonicToEntropy, mnemonicToSeed } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
-import { addressOfPolicy, addressToText, chainId, parseAddress, networkOf, type Network } from "./address.js";
+import { ALG_ML_DSA_65, POLICY_LEN, SIG_LEN, addressOfPolicy, addressToText, chainId, checkPolicy, parseAddress, networkOf, type Network } from "./address.js";
 import { concat, fail, fromHex, le, taggedHash, toHex, utf8 } from "./bytes.js";
 import { encodeTx, sighash, signedInputs, txid } from "./tx.js";
 import { checkCall, checkPayment, type CallIntent, type Checked, type PaymentIntent, type Prepared } from "./verify.js";
 
 const networkId = { main: 0, test: 1, dev: 2 } as const;
-const messageContext = utf8("bombyx/v1/dapp-message/ml-dsa-87");
-const context = utf8("bombyx/v1/ml-dsa-87");
+const messageContext = utf8("bombyx/v1/dapp-message/ml-dsa-65");
+const context = utf8("bombyx/v1/ml-dsa-65");
 
 /**
  * Creates a 24-word English BIP39 recovery phrase.
@@ -67,7 +67,7 @@ export function messageDigest(network: string, origin: string, message: string):
 }
 
 /**
- * Derives an ML-DSA-87 signer for one wallet address.
+ * Derives an ML-DSA-65 signer for one wallet address.
  * @param seed - The 64-byte seed returned by `recover`.
  * @param net - Address network class.
  * @param account - Unsigned 32-bit account number, defaulting to zero.
@@ -88,7 +88,7 @@ export function deriveSigner(seed: Uint8Array, net: Network, account = 0, index 
   signMessage(network: string, origin: string, text: string): {
     /** Signer's single-key spending policy as hexadecimal text. */
     policy: string;
-    /** ML-DSA-87 signature as hexadecimal text. */
+    /** ML-DSA-65 signature as hexadecimal text. */
     signature: string;
   };
   /** Checks the payment intent, change address, and fee limit before signing the funding inputs. */
@@ -109,31 +109,35 @@ export function deriveSigner(seed: Uint8Array, net: Network, account = 0, index 
   const digest = taggedHash(
     "bombyx/v1/wallet-key",
     seed,
-    le(1, 2),
+    le(ALG_ML_DSA_65, 2),
     le(networkId[net], 4),
     le(account, 4),
     le(index, 4),
   );
-  const { publicKey, secretKey } = ml_dsa87.keygen(digest.subarray(0, 32));
+  const { publicKey, secretKey } = ml_dsa65.keygen(digest.subarray(0, 32));
   digest.fill(0);
-  const policyBytes = concat(Uint8Array.of(1, 1), publicKey);
+  const policyBytes = concat(Uint8Array.of(1, ALG_ML_DSA_65), publicKey);
   const policy = toHex(policyBytes);
   const raw = addressOfPolicy(policyBytes);
   const owner = toHex(raw);
   let closed = false;
   function sign(network: string, hash: Uint8Array, context: Uint8Array) {
     if (closed || networkOf(network) !== net) fail("network", "Locked or wrong network");
-    return toHex(ml_dsa87.sign(hash, secretKey, { context, extraEntropy: crypto.getRandomValues(new Uint8Array(32)) }));
+    return toHex(ml_dsa65.sign(hash, secretKey, { context, extraEntropy: crypto.getRandomValues(new Uint8Array(32)) }));
   }
   function signChecked(network: string, prepared: Prepared, { tx, spent, changeAddress }: Checked): Prepared {
     if (changeAddress && changeAddress !== owner) fail("mismatch", "Unexpected change address");
     const seen = new Set<string>();
     for (const [i, input] of signedInputs(tx).entries()) {
       const id = input.txid + ":" + input.index;
-      if (seen.has(id) || input.policy !== policy || !("signature" in input))
-        fail("mismatch", "Invalid funding input");
+      const ref = !("policy" in input) && input.sigs.length === 1 && input.sigs[0]!.key_index === 0;
+      const own = "signature" in input && input.policy === policy;
+      const spentBy = spent[i]!.lock.type === "pay" && spent[i]!.lock.address === owner;
+      if (seen.has(id) || !(own || ref) || !spentBy) fail("mismatch", "Invalid funding input");
       seen.add(id);
-      input.signature = sign(network, sighash(chainId(network), tx, spent, i), context);
+      const s = sign(network, sighash(chainId(network), tx, spent, i), context);
+      if ("signature" in input) input.signature = s;
+      else input.sigs[0]!.signature = s;
     }
     return { tx_hex: toHex(encodeTx(tx)), txid: txid(tx), spent_hex: [...prepared.spent_hex] };
   }
@@ -176,17 +180,16 @@ export function verifyMessage(
   proof: {
     /** Single-key spending policy as lowercase hexadecimal text. */
     policy: string;
-    /** ML-DSA-87 signature as lowercase hexadecimal text. */
+    /** ML-DSA-65 signature as lowercase hexadecimal text. */
     signature: string;
   },
 ): boolean {
   try {
-    const policy = fromHex(proof.policy, 2594);
+    const policy = fromHex(proof.policy, POLICY_LEN);
+    checkPolicy(policy);
     if (toHex(addressOfPolicy(policy)) !== toHex(parseAddress(expectedAddress, networkOf(network)))) return false;
     return (
-      policy[0] === 1 &&
-      policy[1] === 1 &&
-      ml_dsa87.verify(fromHex(proof.signature, 4627), messageDigest(network, origin, text), policy.subarray(2), {
+      ml_dsa65.verify(fromHex(proof.signature, SIG_LEN), messageDigest(network, origin, text), policy.subarray(2), {
         context: messageContext,
       })
     );

@@ -16,9 +16,10 @@ NETWORKS: tuple[str, ...] = ("main", "test", "dev")
 NETWORK_NAME: dict[str, str] = {"main": "bombyx-mainnet", "test": "bombyx-testnet", "dev": "bombyx-devnet"}
 HRP: dict[str, str] = {"main": "bx", "test": "tbx", "dev": "dbx"}
 
-PUBKEY_LEN = 2592
+ALG_ML_DSA_65: int = 3
+PUBKEY_LEN = 1952
 POLICY_LEN: int = 2 + PUBKEY_LEN
-SIG_LEN: int = 4627
+SIG_LEN: int = 3309
 
 
 def chain_id(name: str) -> bytes:
@@ -52,8 +53,8 @@ def network_of(name: str) -> str:
 
 
 def check_policy(policy: bytes, what: str = "policy") -> None:
-    if len(policy) != POLICY_LEN or policy[:2] != b"\x01\x01":
-        fail("format", f"{what}: policy must be 01 01 ‖ 2592-byte key")
+    if len(policy) != POLICY_LEN or policy[:2] != bytes([0x01, ALG_ML_DSA_65]):
+        fail("format", f"{what}: policy must be 01 03 ‖ {PUBKEY_LEN}-byte key")
 
 
 MAX_KEYS = 7
@@ -81,7 +82,7 @@ def check_spend_policy(p: bytes, what: str = "policy"):
     if p[:1] != b"\x02" or len(p) < 4:
         fail("format", f"{what}: unknown policy version")
     m, n, alg = p[1], p[2], p[3]
-    if alg != 1:
+    if alg != ALG_ML_DSA_65:
         fail("format", f"{what}: unknown signature algorithm {alg}")
     if not 2 <= n <= MAX_KEYS:
         fail("format", f"{what}: n must be 2..=7")

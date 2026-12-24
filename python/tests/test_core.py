@@ -76,6 +76,16 @@ class Vectors(Base):
             self.assertEqual(b.wtxid(t["decoded"]), t["wtxid"])
             self.assertEqual(b.decode_tx(t["hex"]), t["decoded"], t["name"])
 
+    def test_reference_witness_count(self):
+        r = TXS["transfer_reference"]
+        sig = r["inputs"][1]["sigs"][0]
+        for n in (0, 8):
+            bad = {**r, "inputs": [r["inputs"][0], {**r["inputs"][1], "sigs": [sig] * n}]}
+            self.rejects(lambda: b.encode_tx(bad), "format")
+        full = bytearray(b.encode_tx(r))
+        full[-3315] = 0
+        self.rejects(lambda: b.decode_tx(full.hex()), "format")
+
     def test_sighash(self):
         chain = b.chain_id(SIG["network"])
         self.assertEqual(chain.hex(), SIG["chain_id"])

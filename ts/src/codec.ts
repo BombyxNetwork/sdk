@@ -1,5 +1,5 @@
 import { MAX_AMOUNT, Reader, U64_MAX, Writer, fail, fromHex, le, parseDec, toHex } from "./bytes.js";
-import { MAX_POLICY_LEN, POLICY_LEN, SIG_LEN, checkSpendPolicy } from "./address.js";
+import { MAX_KEYS, MAX_POLICY_LEN, POLICY_LEN, SIG_LEN, checkPolicy, checkSpendPolicy } from "./address.js";
 
 type Fields = readonly (readonly [string, Spec])[];
 /**
@@ -13,7 +13,7 @@ export type Spec =
   | {
   /** Maximum byte-string length, encoded with a four-byte length prefix. */
   readonly bytes: number;
-  /** Optional validation of a single-key policy or ML-DSA-87 signature encoding. */
+  /** Optional validation of a single-key policy or ML-DSA-65 signature encoding. */
   readonly kind?: "policy" | "sig" }
   | {
   /** Variant names in their one-byte discriminator order. */
@@ -97,7 +97,7 @@ export const LOCK = U("type",
  */
 export const OUTPUT = S(["value", "amt"], ["lock", LOCK]);
 /**
- * Encoding schema for a single-key authorization policy and ML-DSA-87 signature.
+ * Encoding schema for a single-key authorization policy and ML-DSA-65 signature.
  */
 export const AUTH = S(["policy", POLICY], ["signature", SIG]);
 const RECEIPT = S(["seq", "u64"], ["cumulative", "amt"], ["auth", AUTH]);
@@ -139,7 +139,7 @@ export const TX = U("kind",
 const UINT_W = { u8: 1, u16: 2, u32: 4 } as const;
 
 function checkKind(b: Uint8Array, kind: "policy" | "sig" | undefined, what: string): void {
-  if (kind === "policy" && (b.length !== POLICY_LEN || b[0] !== 1 || b[1] !== 1)) fail("format", `${what}: policy must be 01 01 ‖ 2592-byte key`);
+  if (kind === "policy") checkPolicy(b, what);
   if (kind === "sig" && b.length !== SIG_LEN) fail("format", `${what}: signature must be ${SIG_LEN} bytes`);
 }
 
@@ -186,9 +186,10 @@ function enc(spec: Spec, v: unknown, out: Writer, wit: Obj[], what: string): voi
       const w = `${what}[${i}]`;
       if ("ins" in spec) {
         const multi = isObj(x) && Object.hasOwn(x, "sigs");
-        keysExact(x, ["txid", "index", "policy", multi ? "sigs" : "signature"], w);
+        const ref = isObj(x) && !Object.hasOwn(x, "policy");
+        keysExact(x, ref ? ["txid", "index", "sigs"] : ["txid", "index", "policy", multi ? "sigs" : "signature"], w);
         enc(PREV, { txid: x.txid, index: x.index }, out, wit, w);
-        wit.push(multi ? { policy: x.policy!, sigs: x.sigs! } : { policy: x.policy!, signature: x.signature! });
+        wit.push(ref ? { sigs: x.sigs! } : multi ? { policy: x.policy!, sigs: x.sigs! } : { policy: x.policy!, signature: x.signature! });
       } else {
         enc(spec.list, x, out, wit, w);
       }
@@ -291,7 +292,20 @@ export function decode(spec: Spec, b: Uint8Array, what = "value"): Value {
   return v;
 }
 
+function encReference(sigs: unknown, out: Writer, what: string): void {
+  if (!Array.isArray(sigs) || sigs.length < 1 || sigs.length > MAX_KEYS) fail("format", `${what}: reference witness takes 1..=${MAX_KEYS} signatures`);
+  out.push(le(0, 4)).byte(sigs.length);
+  sigs.forEach((s, j) => {
+    keysExact(s, ["key_index", "signature"], `${what}.sigs[${j}]`);
+    const k = s.key_index;
+    if (typeof k !== "number" || !Number.isInteger(k) || k < 0 || k > 255) fail("format", `${what}.sigs[${j}]: key_index must be a byte`);
+    out.byte(k);
+    enc(SIG, s.signature, out, [], `${what}.sigs[${j}].signature`);
+  });
+}
+
 function encWitness(x: Obj, out: Writer, what: string): void {
+  if (!("policy" in x)) return encReference(x.sigs, out, what);
   const p = fromHex(x.policy as string, undefined, `${what}.policy`);
   if (p.length > MAX_POLICY_LEN) fail("size", `${what}.policy: too long`);
   const t = checkSpendPolicy(p, `${what}.policy`);
@@ -316,6 +330,13 @@ function encWitness(x: Obj, out: Writer, what: string): void {
 function decWitness(r: Reader, what: string): Obj {
   const n = r.small(4);
   if (n > MAX_POLICY_LEN) fail("size", `${what}.policy: length ${n} exceeds ${MAX_POLICY_LEN}`);
+  if (n === 0) {
+    const c = r.small(1);
+    if (c < 1 || c > MAX_KEYS) fail("format", `${what}: reference witness signature count ${c} not in 1..=${MAX_KEYS}`);
+    const sigs: Obj[] = [];
+    for (let j = 0; j < c; j++) sigs.push({ key_index: r.small(1), signature: dcd(SIG, r, [], `${what}.sigs[${j}]`) });
+    return { sigs };
+  }
   const p = r.take(n);
   const t = checkSpendPolicy(p, `${what}.policy`);
   if (!t) return { policy: toHex(p), signature: dcd(SIG, r, [], `${what}.signature`) };

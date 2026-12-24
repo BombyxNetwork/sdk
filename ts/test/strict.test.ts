@@ -131,3 +131,18 @@ test("checkCall and checkDeploy", () => {
   rejects(() => checkDeploy(prepared(dep, ds), { code: dep.code, maxFee: d.fee - 1n }), "fee");
 });
 
+
+test("reference witness signature count", () => {
+  const r = txs.get("transfer_reference")!;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sig = (r as any).inputs[1].sigs[0];
+  for (const n of [0, 8]) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const bad = structuredClone(r) as any;
+    bad.inputs[1].sigs = Array(n).fill(sig);
+    rejects(() => encodeTx(bad), "format");
+  }
+  const b = Uint8Array.from(encodeTx(r));
+  b[b.length - 3315] = 0;
+  rejects(() => decodeTx(b), "format");
+});

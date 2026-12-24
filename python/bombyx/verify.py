@@ -61,7 +61,7 @@ def _open(p: dict, kind: str):
     for i, o in enumerate(spent):
         if o["lock"]["type"] != "pay":
             fail("mismatch", f"input {i} does not spend a pay output")
-        if address_of_policy(from_hex(ins[i]["policy"])).hex() != o["lock"]["address"]:
+        if "policy" in ins[i] and address_of_policy(from_hex(ins[i]["policy"])).hex() != o["lock"]["address"]:
             fail("mismatch", f"input {i}: revealed policy does not own the spent output")
         total += int(o["value"])
     return tx, tid, spent, total

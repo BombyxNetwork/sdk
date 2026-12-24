@@ -18,7 +18,7 @@ Attributes:
 from __future__ import annotations
 
 from ._bytes import MAX_AMOUNT, U64_MAX, Reader, fail, from_hex, le, parse_dec
-from .address import MAX_POLICY_LEN, POLICY_LEN, SIG_LEN, check_spend_policy
+from .address import MAX_KEYS, MAX_POLICY_LEN, POLICY_LEN, SIG_LEN, check_policy, check_spend_policy
 
 TX_V1 = 1
 MAX_TX_BYTES = 1 << 20
@@ -87,8 +87,8 @@ _UINT_W = {"u8": 1, "u16": 2, "u32": 4}
 
 
 def _check_kind(b: bytes, kind, what):
-    if kind == "policy" and (len(b) != POLICY_LEN or b[:2] != b"\x01\x01"):
-        fail("format", f"{what}: policy must be 01 01 ‖ 2592-byte key")
+    if kind == "policy":
+        check_policy(b, what)
     if kind == "sig" and len(b) != SIG_LEN:
         fail("format", f"{what}: signature must be {SIG_LEN} bytes")
 
@@ -135,9 +135,10 @@ def _enc(spec, v, out: bytearray, wit: list, what: str):
             w = f"{what}[{i}]"
             if spec[0] == "ins":
                 last = "sigs" if isinstance(x, dict) and "sigs" in x else "signature"
-                _keys_exact(x, ("txid", "index", "policy", last), w)
+                ref = isinstance(x, dict) and "policy" not in x
+                _keys_exact(x, ("txid", "index", "sigs") if ref else ("txid", "index", "policy", last), w)
                 _enc(PREV, {"txid": x["txid"], "index": x["index"]}, out, wit, w)
-                wit.append({"policy": x["policy"], last: x[last]})
+                wit.append({"sigs": x["sigs"]} if ref else {"policy": x["policy"], last: x[last]})
             else:
                 _enc(spec[1], x, out, wit, w)
     elif spec[0] == "struct":
@@ -265,7 +266,23 @@ def decode(spec: str | tuple, b: bytes, what: str = "value") -> dict | list | st
     return v
 
 
+def _enc_reference(sigs, out: bytearray, what: str) -> None:
+    if not isinstance(sigs, list) or not 1 <= len(sigs) <= MAX_KEYS:
+        fail("format", f"{what}: reference witness takes 1..={MAX_KEYS} signatures")
+    out += le(0, 4) + bytes([len(sigs)])
+    for j, s in enumerate(sigs):
+        _keys_exact(s, ("key_index", "signature"), f"{what}.sigs[{j}]")
+        k = s["key_index"]
+        if type(k) is not int or not 0 <= k <= 255:
+            fail("format", f"{what}.sigs[{j}]: key_index must be a byte")
+        out.append(k)
+        _enc(SIG, s["signature"], out, [], f"{what}.sigs[{j}].signature")
+
+
 def _enc_witness(x, out: bytearray, what: str) -> None:
+    if "policy" not in x:
+        _enc_reference(x.get("sigs"), out, what)
+        return
     p = from_hex(x["policy"], None, f"{what}.policy")
     if len(p) > MAX_POLICY_LEN:
         fail("size", f"{what}.policy: too long")
@@ -295,6 +312,11 @@ def _dcd_witness(r: Reader, what: str) -> dict:
     n = r.uint(4)
     if n > MAX_POLICY_LEN:
         fail("size", f"{what}.policy: length {n} exceeds {MAX_POLICY_LEN}")
+    if n == 0:
+        c = r.uint(1)
+        if not 1 <= c <= MAX_KEYS:
+            fail("format", f"{what}: reference witness signature count {c} not in 1..={MAX_KEYS}")
+        return {"sigs": [{"key_index": r.uint(1), "signature": _dcd(SIG, r, [], f"{what}.sigs[{j}]")} for j in range(c)]}
     p = r.take(n)
     t = check_spend_policy(p, f"{what}.policy")
     if t is None:

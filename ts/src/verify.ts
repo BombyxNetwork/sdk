@@ -52,7 +52,8 @@ function open(p: Prepared, kind: Tx["kind"]): { tx: Tx; id: Hex48; spent: Output
   let inputsTotal = 0n;
   spent.forEach((o, i) => {
     if (o.lock.type !== "pay") fail("mismatch", `input ${i} does not spend a pay output`);
-    if (toHex(addressOfPolicy(fromHex(ins[i]!.policy))) !== o.lock.address) fail("mismatch", `input ${i}: revealed policy does not own the spent output`);
+    const inp = ins[i]!;
+    if ("policy" in inp && toHex(addressOfPolicy(fromHex(inp.policy))) !== o.lock.address) fail("mismatch", `input ${i}: revealed policy does not own the spent output`);
     inputsTotal += BigInt(o.value);
   });
   return { tx, id, spent, inputsTotal };

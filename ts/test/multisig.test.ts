@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { BombyxError, addressOfPolicy, chainId, decodeTx, encodeTx, sighash, toHex, txid, wtxid, type Tx } from "../src/index.js";
 
 const rep = (b: number, n: number) => toHex(new Uint8Array(n).fill(b));
-const PK = 2592, SIG = 4627;
-const ms = "02020301" + rep(0x91, PK) + rep(0x92, PK) + rep(0x93, PK);
-const single = "0101" + rep(0x77, PK);
+const PK = 1952, SIG = 3309;
+const ms = "02020303" + rep(0x91, PK) + rep(0x92, PK) + rep(0x93, PK);
+const single = "0103" + rep(0x77, PK);
 const msAddr = toHex(addressOfPolicy(Buffer.from(ms, "hex")));
 const tx: Tx = {
   kind: "transfer",
@@ -20,14 +20,14 @@ const tx: Tx = {
 };
 
 test("2-of-3 witness matches the Rust/Python vector", () => {
-  assert.equal(msAddr, "2c769a8d11f27a76813db9a8d5de5a6eccc2091497e842acdf4c7d55ba05409d");
+  assert.equal(msAddr, "7a2908ad6811ac3845502a2213a23d22fdbf22e6c3e1d021f8ab2d4ccf37cd51");
   const full = encodeTx(tx);
-  assert.equal(full.length, 24_465);
-  assert.equal(txid(tx), "d165de5d0bbbf8624bf9489524721a3ea613c7ff96345b596e0090189f459dd348ac1df09793ef83e59ea61a307cee2e");
-  assert.equal(wtxid(tx), "c00cbcfbfb66b7deb2e6f7e9d3f850647d4be3db9aef12498737f9075f283bcac8963ea74b87dd8c2101dc1c8ebec17b");
+  assert.equal(full.length, 17_951);
+  assert.equal(txid(tx), "a69757e5f4ba4aa176a030d33a55ff1c0b7db5436d3684298ba4536ab9513bd177280244bb2f0d384ec1d7387a5cef2d");
+  assert.equal(wtxid(tx), "f54ea791ae06af4527f2cafb35f1bcb08d6f8688726228f302c0c499b9d04947919363705477a28a347a37dffe9f6ecd");
   assert.deepEqual(decodeTx(full), tx);
   const spent = [{ value: "800000", lock: { type: "pay", address: msAddr } }, { value: "300000", lock: { type: "pay", address: toHex(addressOfPolicy(Buffer.from(single, "hex"))) } }] as const;
-  assert.equal(toHex(sighash(chainId("devnet"), tx, [...spent], 0)), "95d3d6f2c9da3cd839139919dc564d9b093e45d60628c97d2981ea32730c326f01a0db1127caa503aafa83398be85a50");
+  assert.equal(toHex(sighash(chainId("devnet"), tx, [...spent], 0)), "f7968e1fb3d479157c17edc76a81ac3b1a167aa3694fbdf440f9c49485a47cfb2d00c78d674379267250423b1cc7733d");
 });
 
 test("encoder rejects malformed threshold witnesses and policies", () => {
@@ -37,9 +37,9 @@ test("encoder rejects malformed threshold witnesses and policies", () => {
   for (const [name, bad] of [
     ["too few", withSigs([s(0)])], ["too many", withSigs([s(0), s(1), s(2)])],
     ["repeat", withSigs([s(1), s(1)])], ["unordered", withSigs([s(2), s(0)])], ["out of range", withSigs([s(0), s(3)])],
-    ["unsorted keys", withSigs([s(0), s(1)], "02020301" + rep(0x92, PK) + rep(0x91, PK) + rep(0x93, PK))],
-    ["n = 1", withSigs([s(0)], "02010101" + rep(0x91, PK))],
-    ["m > n", withSigs([s(0), s(1)], "02030201" + rep(0x91, PK) + rep(0x92, PK))],
+    ["unsorted keys", withSigs([s(0), s(1)], "02020303" + rep(0x92, PK) + rep(0x91, PK) + rep(0x93, PK))],
+    ["n = 1", withSigs([s(0)], "02010103" + rep(0x91, PK))],
+    ["m > n", withSigs([s(0), s(1)], "02030203" + rep(0x91, PK) + rep(0x92, PK))],
   ] as const) assert.throws(() => encodeTx(bad), BombyxError, name);
-  assert.throws(() => decodeTx(encodeTx(tx).subarray(0, 24_000)), BombyxError);
+  assert.throws(() => decodeTx(encodeTx(tx).subarray(0, 17_000)), BombyxError);
 });

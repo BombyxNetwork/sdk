@@ -23,9 +23,9 @@ Amounts are `bigint` atoms (or decimal strings), never floating point. `formatBo
 
 ## Local signing for wallets
 
-Only import `@bombyx/sdk/signing` in a trusted wallet context. Browser apps should request signatures from a wallet. The entry provides 24-word recovery with `recoveryWords` and `recover`, and ML-DSA-87 signing with `deriveSigner`. The default account and address indexes are zero. Call `close()` after use or on lock, and wipe the returned entropy and seed buffers. JavaScript cannot guarantee erasure of strings or intermediate copies.
+Only import `@bombyx/sdk/signing` in a trusted wallet context. Browser apps should request signatures from a wallet. The entry provides 24-word recovery with `recoveryWords` and `recover`, and ML-DSA-65 signing with `deriveSigner`. The default account and address indexes are zero. Call `close()` after use or on lock, and wipe the returned entropy and seed buffers. JavaScript cannot guarantee erasure of strings or intermediate copies.
 
-`signPayment` checks an explicit recipient, amount and maximum fee. The caller must obtain the ordered spent outputs from its configured node and confirm the chain name. Payment signatures use the chain sighash and ML-DSA-87 context.
+`signPayment` checks an explicit recipient, amount and maximum fee. The caller must obtain the ordered spent outputs from its configured node and confirm the chain name. Payment signatures use the chain sighash and ML-DSA-65 context.
 
 Use `verifyMessage(expectedNetwork, expectedOrigin, exactText, expectedAddress, proof)` with independently chosen values. Include a single-use challenge in the text. The digest binds the chain ID, canonical origin and unnormalized UTF-8 text with little-endian byte lengths. Messages use the separate `bombyx/v1/dapp-message/ml-dsa-87` context. The tests check these digests against an [independent Rust fixture](https://github.com/BombyxNetwork/sdk/blob/main/ts/test/message-vector.rs).
 
