@@ -97,6 +97,13 @@ export type Lock =
   address: Hex32 }
   | {
   /** Lock variant discriminator. */
+  type: "timed";
+  /** Raw address hash authorized to spend this output once unlocked. */
+  address: Hex32;
+  /** Mining height from which the output can be spent, as an unsigned decimal string. */
+  unlock: U64 }
+  | {
+  /** Lock variant discriminator. */
   type: "bond";
   /** Raw address hash of the provider owning the bond. */
   provider: Hex32;
@@ -322,6 +329,8 @@ export type Tx =
   funding: Input[];
   /** Contract WebAssembly code as lowercase hexadecimal. */
   code: string;
+  /** Deterministic deployment: the program ID becomes H(authority, salt, code); null derives it from the txid. */
+  salt: { authority: Hex32; salt: Hex32 } | null;
   /** Explicit transaction outputs in encoded order. */
   outputs: Output[] }
   | {

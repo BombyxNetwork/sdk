@@ -219,6 +219,12 @@ export const Tag = {
   /** Hash domain for deployed program IDs. */
   PROGRAM: "bombyx/v1/program32",
 
+  /** Hash domain for deterministic (salted) program IDs. */
+  PROGRAM_SALTED: "bombyx/v1/program-salted32",
+
+  /** Hash domain for system program IDs preset in the genesis state. */
+  SYSTEM_PROGRAM: "bombyx/v1/system-program32",
+
   /** Hash domain for program-derived account IDs. */
   PDA: "bombyx/v1/pda32",
 } as const;

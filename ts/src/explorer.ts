@@ -99,8 +99,10 @@ import type { Hex32, Hex48, U64 } from "./tx.js";
 }
 /** A payment, bond, or escrow lock with its corresponding destination or order fields. */
 export interface ExplorerLock {
-/** Output lock category: payment, provider bond, or AI service order escrow. */
- lock: "pay" | "bond" | "escrow";
+/** Output lock category: payment, provider bond, AI service order escrow, or timed (vesting). */
+ lock: "pay" | "bond" | "escrow" | "timed";
+/** Mining height from which a timed output can be spent. */
+ unlock_height?: number;
 /** Payment destination or queried address. */
  address?: string;
 /** Provider address for a bond or AI service order. */

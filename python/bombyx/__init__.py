@@ -14,12 +14,13 @@ from .auth import (AUTH_KINDS, AuthFile, auth_message, auth_signer, decode_auth,
                    encode_terms, order_id, parse_auth_file)
 from .codec import AUTH, LOCK, OUTPUT, PREV, TERMS, TX, decode, encode
 from .contract import (Idl, IdlType, decode_account, decode_event, decode_seeds, deploy_deposit, encode_instruction, encode_seeds,
-                       loader_id, min_balance, parse_idl, pda, program_id, program_meta_id)
+                       loader_id, min_balance, parse_idl, pda, program_id, program_meta_id,
+                       salted_program_id, system_program_id, SYSTEM_PROGRAMS)
 from .tx import (decode_output, decode_tx, encode_output, encode_stripped, encode_tx, sighash, signed_inputs, txid,
                  wtxid)
 from .verify import Checked, check_call, check_deploy, check_payment
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 from ._http import ApiError
 from .client import BatchClient
 from .explorer import Explorer
@@ -37,7 +38,7 @@ __all__ = [
     "AUTH", "LOCK", "OUTPUT", "PREV", "TERMS", "TX", "decode", "encode",
     "Idl", "IdlType", "decode_account", "decode_event", "decode_seeds", "deploy_deposit",
     "encode_instruction", "encode_seeds", "loader_id", "min_balance", "parse_idl", "pda", "program_id",
-    "program_meta_id",
+    "program_meta_id", "salted_program_id", "system_program_id", "SYSTEM_PROGRAMS",
     "decode_output", "decode_tx", "encode_output", "encode_stripped", "encode_tx", "sighash",
     "signed_inputs", "txid", "wtxid",
     "Checked", "check_call", "check_deploy", "check_payment",

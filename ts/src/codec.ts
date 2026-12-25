@@ -84,11 +84,12 @@ const PENDING = S(
   ["result_commitment", "hash"], ["review_deadline", "u64"], ["arb_deadline", opt("u64")],
 );
 /**
- * Tagged encoding schema for payment, provider bond, and AI service order escrow locks.
+ * Tagged encoding schema for payment, provider bond, AI service order escrow, and timed (vesting) locks.
  */
 export const LOCK = U("type",
   ["pay", 0, [["address", "id"]]],
   ["bond", 1, [["provider", "id"], ["order", opt("hash")]]],
+  ["timed", 3, [["address", "id"], ["unlock", "u64"]]],
   ["escrow", 2, [["order_id", "hash"], ["terms", TERMS], ["settled", "amt"], ["seq", "u64"],
     ["penalty", "amt"], ["closing", opt(CLOSING)], ["pending", opt(PENDING)]]],
 );
@@ -132,7 +133,7 @@ export const TX = U("kind",
   ["coinbase", 0, [["height", "u64"], ["outputs", { list: OUTPUT, max: MAX_COINBASE_OUTPUTS }]]],
   ["transfer", 1, [["inputs", INS], ["outputs", OUTS]]],
   ["order", 2, [["escrow_in", PREV], ["bond_in", opt(PREV)], ["action", ACTION], ["funding", INS], ["outputs", OUTS]]],
-  ["deploy", 3, [["funding", INS], ["code", { bytes: MAX_CODE }], ["outputs", OUTS]]],
+  ["deploy", 3, [["funding", INS], ["code", { bytes: MAX_CODE }], ["salt", opt(S(["authority", "id"], ["salt", "id"]))], ["outputs", OUTS]]],
   ["call", 4, [["funding", INS], ["call", CALL], ["outputs", OUTS]]],
 );
 

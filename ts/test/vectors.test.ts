@@ -5,7 +5,7 @@ import {
   BombyxError, NETWORKS, NETWORK_NAME, Tag, addressFromText, addressOfPolicy, addressToText, authMessage, authSigner,
   chainId, decode, decodeAccount, decodeAuth, decodeEvent, decodeOutput, decodeSeeds, decodeTerms, decodeTx, encode, encodeAuth,
   encodeInstruction, encodeOutput, encodeStripped, encodeTerms, encodeTx, formatAuthFile, fromHex, loaderId, deployDeposit, minBalance, programMetaId, LOCK,
-  networkOf, orderId, parseAuthFile, parseIdl, pda, programId, sighash, taggedHash, taggedHash32, toHex, txid, utf8, wtxid,
+  networkOf, orderId, parseAuthFile, parseIdl, pda, programId, saltedProgramId, SYSTEM_PROGRAMS, sighash, taggedHash, taggedHash32, toHex, txid, utf8, wtxid,
   type AuthKind, type Network, type Tx,
 } from "../src/index.js";
 
@@ -170,4 +170,10 @@ test("idl.json", () => {
   assert.deepEqual(parseIdl(v1).accounts, []);
   rejects(() => decodeSeeds(Uint8Array.of(1, 33, ...new Uint8Array(33))), "size");
   assert.equal(toHex(utf8("EVT")), "455654");
+});
+
+test("system and salted program ids match the chain", () => {
+  assert.equal(SYSTEM_PROGRAMS.brc1, "219e270215571df4e34537b6ac6dbe878d0089864d55dc039de92e6790c89a1b");
+  assert.equal(SYSTEM_PROGRAMS.wbomx, "35a45e1d124b4799269eb8bada34c0251756758c2158856a4554c85d64ce258d");
+  assert.equal(saltedProgramId("45".repeat(32), "46".repeat(32), new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0])), "7c843ac7873b56fede9eecb3edccf8dc7b5cef2f37ec83a009ececde184cc128");
 });

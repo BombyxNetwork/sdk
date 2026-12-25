@@ -479,6 +479,32 @@ export const programMetaId = (program: Hex32): Hex32 => toHex(taggedHash32(Tag.P
  * @throws RangeError if the index is fractional or nonfinite.
  */
 export const programId = (txid: Hex48, index: number): Hex32 => toHex(taggedHash32(Tag.PROGRAM, fromHex(txid, 48, "txid"), le(index, 2)));
+/**
+ * Derives the ID of a program deployed with a salt; the same on every network for the same deployer, salt and code.
+ * @param authority - Deployer address hash as 64 lowercase hexadecimal digits.
+ * @param salt - 32-byte salt as 64 lowercase hexadecimal digits.
+ * @param code - Deployed WebAssembly code.
+ * @returns The program ID as 64 lowercase hexadecimal digits.
+ * @throws BombyxError if the authority or salt is not a valid 32-byte lowercase hexadecimal value.
+ */
+export const saltedProgramId = (authority: Hex32, salt: Hex32, code: Uint8Array): Hex32 =>
+  toHex(taggedHash32(Tag.PROGRAM_SALTED, fromHex(authority, 32, "authority"), fromHex(salt, 32, "salt"), code));
+/**
+ * Derives the ID of a system program preset in the genesis state of every network.
+ * @param name - System program name.
+ * @returns The program ID as 64 lowercase hexadecimal digits.
+ */
+export const systemProgramId = (name: string): Hex32 => toHex(taggedHash32(Tag.SYSTEM_PROGRAM, new TextEncoder().encode(name)));
+/**
+ * IDs of the system programs preset in the genesis state: BRC-1 tokens, multisig vaults, escrow offers, Merkle airdrops and Wrapped BOMX.
+ */
+export const SYSTEM_PROGRAMS = {
+  brc1: systemProgramId("brc1"),
+  multisig: systemProgramId("multisig"),
+  escrow: systemProgramId("escrow"),
+  airdrop: systemProgramId("airdrop"),
+  wbomx: systemProgramId("wbomx"),
+} as const;
 
 /**
  * Encodes seeds with a one-byte count and a one-byte length before each seed.

@@ -478,6 +478,37 @@ def program_id(txid: str, index: int) -> str:
     return tagged_hash32(Tag.PROGRAM, from_hex(txid, 48, "txid"), le(index, 2)).hex()
 
 
+def salted_program_id(authority: str, salt: str, code: bytes) -> str:
+    """Derive the identifier of a program deployed with a salt; the same on every network.
+
+    Args:
+        authority: Deployer address hash as 64 lowercase hex digits.
+        salt: 32-byte salt as 64 lowercase hex digits.
+        code: Deployed WebAssembly code.
+
+    Returns:
+        The program identifier as 64 lowercase hexadecimal digits.
+
+    Raises:
+        BombyxError: If the authority or salt is invalid."""
+    return tagged_hash32(Tag.PROGRAM_SALTED, from_hex(authority, 32, "authority"), from_hex(salt, 32, "salt"), code).hex()
+
+
+def system_program_id(name: str) -> str:
+    """Derive the identifier of a system program preset in the genesis state.
+
+    Args:
+        name: System program name.
+
+    Returns:
+        The program identifier as 64 lowercase hexadecimal digits."""
+    return tagged_hash32(Tag.SYSTEM_PROGRAM, name.encode()).hex()
+
+
+SYSTEM_PROGRAMS: dict[str, str] = {n: system_program_id(n) for n in ("brc1", "multisig", "escrow", "airdrop", "wbomx")}
+"""IDs of the system programs preset in the genesis state."""
+
+
 def encode_seeds(seeds: list) -> bytes:
     """Encode an ordered list of seeds with one-byte count and length prefixes.
 

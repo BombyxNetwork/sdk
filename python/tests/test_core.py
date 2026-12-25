@@ -294,3 +294,11 @@ class Verify(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SystemPrograms(unittest.TestCase):
+    def test_ids_match_the_chain(self):
+        self.assertEqual(b.SYSTEM_PROGRAMS["brc1"], "219e270215571df4e34537b6ac6dbe878d0089864d55dc039de92e6790c89a1b")
+        self.assertEqual(b.SYSTEM_PROGRAMS["airdrop"], "67eb3bd7f4df4c895801b80e972a850ec65c657372bb7092dffc14bfba77c8c1")
+        self.assertEqual(b.salted_program_id("45" * 32, "46" * 32, b"\x00asm\x01\x00\x00\x00"),
+                         "7c843ac7873b56fede9eecb3edccf8dc7b5cef2f37ec83a009ececde184cc128")

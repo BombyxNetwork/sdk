@@ -49,6 +49,7 @@ _PENDING = _s(("seq", "u64"), ("cumulative", "amt"), ("price", "amt"), ("input_c
 LOCK: tuple[str, str, dict[str, tuple[int, list]]] = _u("type",
           ("pay", 0, [("address", "id")]),
           ("bond", 1, [("provider", "id"), ("order", _opt("hash"))]),
+          ("timed", 3, [("address", "id"), ("unlock", "u64")]),
           ("escrow", 2, [("order_id", "hash"), ("terms", TERMS), ("settled", "amt"), ("seq", "u64"),
                          ("penalty", "amt"), ("closing", _opt(_CLOSING)), ("pending", _opt(_PENDING))]))
 OUTPUT: tuple[str, tuple[tuple[str, object], ...]] = _s(("value", "amt"), ("lock", LOCK))
@@ -80,7 +81,7 @@ TX: tuple[str, str, dict[str, tuple[int, list]]] = _u("kind",
         ("transfer", 1, [("inputs", _INS), ("outputs", _OUTS)]),
         ("order", 2, [("escrow_in", PREV), ("bond_in", _opt(PREV)), ("action", _ACTION),
                       ("funding", _INS), ("outputs", _OUTS)]),
-        ("deploy", 3, [("funding", _INS), ("code", ("bytes", MAX_CODE, None)), ("outputs", _OUTS)]),
+        ("deploy", 3, [("funding", _INS), ("code", ("bytes", MAX_CODE, None)), ("salt", _opt(_s(("authority", "id"), ("salt", "id")))), ("outputs", _OUTS)]),
         ("call", 4, [("funding", _INS), ("call", _CALL), ("outputs", _OUTS)]))
 
 _UINT_W = {"u8": 1, "u16": 2, "u32": 4}

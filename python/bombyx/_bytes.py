@@ -141,6 +141,8 @@ class Tag:
         LOADER: Contract loader identifier.
         PROGRAM_META: Program metadata account identifier.
         PROGRAM: Deployed program identifier.
+        PROGRAM_SALTED: Deterministic (salted) program identifier.
+        SYSTEM_PROGRAM: System program identifier preset in the genesis state.
         PDA: Program-derived account identifier."""
 
     CHAIN_ID: str = "bombyx/v1/chain-id"
@@ -154,6 +156,8 @@ class Tag:
     LOADER: str = "bombyx/v1/loader32"
     PROGRAM_META: str = "bombyx/v1/program-meta32"
     PROGRAM: str = "bombyx/v1/program32"
+    PROGRAM_SALTED: str = "bombyx/v1/program-salted32"
+    SYSTEM_PROGRAM: str = "bombyx/v1/system-program32"
     PDA: str = "bombyx/v1/pda32"
 
 
