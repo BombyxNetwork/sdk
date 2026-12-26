@@ -15,7 +15,7 @@ const groups = [
   ["Contracts", "智能合约", `MAX_SEEDS MAX_SEED_LEN ACCOUNT_OVERHEAD_BYTES STORAGE_ATOMS_PER_BYTE minBalance PROGRAM_META_HEADER
     deployDeposit IdlType IdlField IdlInstruction IdlEvent IdlState Idl fixedLen parseIdl ArgValue
     EncodeOptions encodeInstruction DecodedEvent decodeEvent DecodedAccount decodeAccount errorName
-    loaderId programMetaId programId encodeSeeds decodeSeeds pda`],
+    loaderId programMetaId programId saltedProgramId systemProgramId SYSTEM_PROGRAMS encodeSeeds decodeSeeds pda`],
   ["Verification", "交易核验", `Prepared Checked PaymentIntent checkPayment CallIntent checkCall DeployIntent checkDeploy`],
   ["Node RPC", "节点 RPC", `RpcError RpcCode MAX_BATCH Params RpcCall BatchResult BlockRef NodeInfo PeersInfo HeaderFields
     BlockPlace BlockHeader MinedEntry BlockSummary BlockV1 BlockV2 TxInfo TxStatus Utxo SeatStatus

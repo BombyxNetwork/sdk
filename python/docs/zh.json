@@ -386,7 +386,7 @@
   "NodeRpc.txstatus.Raises.ValueError": "响应不是有效的 JSON。",
   "NodeRpc.getutxos": "查询地址尚未花费的已确认输出，排除内存池中已花费的输出。",
   "NodeRpc.getutxos.Args.address": "当前网络的 Bech32m 地址或 64 位十六进制串。",
-  "NodeRpc.getutxos.Returns": "可花费输出字典列表，含十进制原子数和挖矿高度，不含未结算奖励（见 `getseat`）。",
+  "NodeRpc.getutxos.Returns": "可花费输出字典列表，含十进制原子数和挖矿高度，不含未结算奖励（见 `getseat`）。锁定输出被花费时的锁为带 `unlock` 的锁定锁。",
   "NodeRpc.getutxos.Raises.RpcError": "节点拒绝请求或返回格式错误的 RPC 响应。",
   "NodeRpc.getutxos.Raises.ApiError": "HTTP 请求被拒绝。",
   "NodeRpc.getutxos.Raises.OSError": "连接失败或超时。",
@@ -1149,5 +1149,18 @@
   "ApiError.constructor": "创建 `ApiError` 实例。",
   "ApiError.constructor.Args.status": "HTTP 响应状态码。",
   "ApiError.constructor.Args.message": "可读的错误消息。",
-  "ApiError.constructor.Args.body": "解析后的响应体，不可用时为 None。"
+  "ApiError.constructor.Args.body": "解析后的响应体，不可用时为 None。",
+  "NodeRpc.getutxos.Args.timed": "同时列出已到解锁高度的锁定输出，这类输出带 `unlock`。",
+  "SYSTEM_PROGRAMS": "创世状态预置的系统程序 ID，按名称索引：BRC-1 代币、多签金库、托管报价、Merkle 空投与 Wrapped BOMX。",
+  "Tag.PROGRAM_SALTED": "确定性（加盐）程序 ID。",
+  "Tag.SYSTEM_PROGRAM": "创世状态预置的系统程序 ID。",
+  "salted_program_id": "派生加盐部署的程序 ID；在所有网络上相同。",
+  "salted_program_id.Args.authority": "部署者地址哈希，64 位小写十六进制。",
+  "salted_program_id.Args.code": "部署的 WebAssembly 代码。",
+  "salted_program_id.Args.salt": "32 字节盐值，64 位小写十六进制。",
+  "salted_program_id.Raises.BombyxError": "authority 或 salt 无效时抛出。",
+  "salted_program_id.Returns": "程序 ID，64 位小写十六进制。",
+  "system_program_id": "派生创世状态中预置的系统程序的 ID。",
+  "system_program_id.Args.name": "系统程序名称。",
+  "system_program_id.Returns": "程序 ID，64 位小写十六进制。"
 }

@@ -113,6 +113,40 @@ test("payment checks change, fee, network and signature context", () => {
   s.close();
 });
 
+test("payments spend timed outputs of the signer", () => {
+  const s = deriveSigner(crypto.getRandomValues(new Uint8Array(64)), "dev");
+  const net = "bombyx-devnet",
+    to = "55".repeat(32);
+  const pay = (value: string, address: string): Output => ({ value, lock: { type: "pay", address } });
+  const timed = (value: string, address: string): Output => ({ value, lock: { type: "timed", address, unlock: "7" } });
+  const prepare = (spent: Output[]) => {
+    const tx: Tx = {
+      kind: "transfer",
+      inputs: spent.map((_, i) => ({ policy: s.policy, txid: "42".repeat(48), index: i, signature: "00".repeat(SIG_LEN) })),
+      outputs: [pay("1000", to), pay("15000", s.owner)],
+    };
+    return { tx_hex: toHex(encodeTx(tx)), txid: txid(tx), spent_hex: spent.map((o) => toHex(encodeOutput(o))) };
+  };
+  const intent = { to, amount: 1000n, maxFee: 1000n };
+  const spent = [pay("10000", s.owner), timed("7000", s.owner)];
+  const signed = s.signPayment(net, prepare(spent), intent);
+  assert.deepEqual(signed.spent_hex, spent.map((o) => toHex(encodeOutput(o))));
+  const tx = decodeTx(signed.tx_hex);
+  for (const [i, input] of signedInputs(tx).entries()) {
+    assert.ok(
+      "signature" in input &&
+        ml_dsa65.verify(fromHex(input.signature), sighash(chainId(net), tx, spent, i), fromHex(input.policy).subarray(2), {
+          context: utf8("bombyx/v1/ml-dsa-65"),
+        }),
+    );
+  }
+  const asPay = [pay("10000", s.owner), pay("7000", s.owner)];
+  const input1 = signedInputs(tx)[1]!;
+  assert.ok("signature" in input1 && !ml_dsa65.verify(fromHex(input1.signature), sighash(chainId(net), tx, asPay, 1), fromHex(input1.policy).subarray(2), { context: utf8("bombyx/v1/ml-dsa-65") }));
+  assert.throws(() => s.signPayment(net, prepare([pay("10000", s.owner), timed("7000", "66".repeat(32))]), intent));
+  s.close();
+});
+
 test("contract calls sign only the checked call with change to the signer", () => {
   const s = deriveSigner(crypto.getRandomValues(new Uint8Array(64)), "dev");
   const net = "bombyx-devnet";

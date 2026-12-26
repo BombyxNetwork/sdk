@@ -499,10 +499,15 @@ export const systemProgramId = (name: string): Hex32 => toHex(taggedHash32(Tag.S
  * IDs of the system programs preset in the genesis state: BRC-1 tokens, multisig vaults, escrow offers, Merkle airdrops and Wrapped BOMX.
  */
 export const SYSTEM_PROGRAMS = {
+  /** BRC-1 fungible tokens. */
   brc1: systemProgramId("brc1"),
+  /** Multisig vaults with member and threshold changes by proposal. */
   multisig: systemProgramId("multisig"),
+  /** Escrow offers taken against fixed terms. */
   escrow: systemProgramId("escrow"),
+  /** Merkle airdrop claims. */
   airdrop: systemProgramId("airdrop"),
+  /** Wrapped BOMX as a BRC-1 token. */
   wbomx: systemProgramId("wbomx"),
 } as const;
 

@@ -493,7 +493,7 @@ class Wallet(JsonApi):
         if a is None:
             fail("mismatch", "from_index is not a wallet address")
         want = _addr(a["address"], net, "from_index address")
-        if not all(o["lock"].get("type") == "pay" and o["lock"].get("address") == want for o in c.spent):
+        if not all(o["lock"].get("type") in ("pay", "timed") and o["lock"].get("address") == want for o in c.spent):
             fail("mismatch", "inputs are not all from from_index")
         if c.change_address is not None and c.change_address != want:
             fail("mismatch", "change does not go back to from_index")

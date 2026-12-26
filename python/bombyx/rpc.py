@@ -417,22 +417,23 @@ class NodeRpc:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return self.call("txstatus", _p(txid=txid, hex=hex))
-    def getutxos(self, address: str) -> list[dict]:
+    def getutxos(self, address: str, timed: bool = False) -> list[dict]:
         """List unspent payment outputs for an address.
 
         Args:
             address: Network Bech32m address or 64 hexadecimal digits.
+            timed: Also list timed outputs whose unlock height has been reached; they carry ``unlock``.
 
         Returns:
             Spendable output dictionaries with decimal atom amounts and mining heights; unsettled rewards
-            are not included (see ``getseat``).
+            are not included (see ``getseat``). A timed output's spent lock is timed with ``unlock``.
 
         Raises:
             RpcError: The node rejects the request or returns a malformed RPC response.
             ApiError: The HTTP request is rejected.
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
-        return self.call("getutxos", _p(address=address))
+        return self.call("getutxos", _p(address=address, timed=timed or None))
     def getpolicy(self, address: str) -> dict | None:
         """Read the spend policy an address registered on the best chain.
 

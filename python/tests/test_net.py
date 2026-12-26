@@ -121,6 +121,8 @@ class Rpc(unittest.TestCase):
         self.rpc.getinfo()
         self.assertNotIn("params", json.loads(self.s.log[-1][3]))
         self.assertEqual(self.rpc.validateaddress("x"), {"echo": {"str": "x"}})
+        self.assertEqual(self.rpc.getutxos("x"), {"echo": {"address": "x"}})
+        self.assertEqual(self.rpc.getutxos("x", timed=True), {"echo": {"address": "x", "timed": True}})
         self.assertEqual(self.rpc.simulatecall("p", [], "", 5, deposit={"account": 0, "amount": 7})["echo"]["deposit"],
                          {"account": 0, "amount": "7"})
 

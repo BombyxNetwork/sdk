@@ -19,7 +19,8 @@ GROUPS = [
     ("Order authorizations", "订单授权", "order_id encode_terms decode_terms AUTH_KINDS auth_message encode_auth "
                                      "decode_auth auth_signer AuthFile parse_auth_file"),
     ("Contracts", "智能合约", "min_balance deploy_deposit IdlType Idl parse_idl encode_instruction decode_account "
-                            "decode_event loader_id program_meta_id program_id encode_seeds decode_seeds pda"),
+                            "decode_event loader_id program_meta_id program_id salted_program_id system_program_id SYSTEM_PROGRAMS "
+                            "encode_seeds decode_seeds pda"),
     ("Verification", "交易核验", "Checked check_payment check_call check_deploy"),
     ("Node RPC", "节点 RPC", "RpcError read_cookie local_node_cookie local_node NodeRpc WsClosed RpcSocket Subscription"),
     ("Explorer", "区块浏览器", "Explorer"),

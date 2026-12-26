@@ -49,6 +49,8 @@ test("rpc: envelope, basic auth, typed methods, errors", async () => {
 
     assert.deepEqual(((await rpc.getBlock(5, 2)) as unknown as { params: unknown }).params, [5, 2]);
     assert.deepEqual(((await rpc.getAddressTxs("dbx1x", { limit: 10 })) as unknown as { params: unknown }).params, { address: "dbx1x", limit: 10 });
+    assert.deepEqual(((await rpc.getUtxos("dbx1x")) as unknown as { params: unknown }).params, ["dbx1x"]);
+    assert.deepEqual(((await rpc.getUtxos("dbx1x", { timed: true })) as unknown as { params: unknown }).params, ["dbx1x", true]);
 
     await assert.rejects(rpc.sendRawTx("00"), (e: unknown) => e instanceof RpcError && e.code === -32001 && e.data === "fee too low");
     await assert.rejects(rpc.call("nobody"), (e: unknown) => e instanceof HttpError && e.status === 401);

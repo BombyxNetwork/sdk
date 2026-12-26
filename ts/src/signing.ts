@@ -132,7 +132,8 @@ export function deriveSigner(seed: Uint8Array, net: Network, account = 0, index 
       const id = input.txid + ":" + input.index;
       const ref = !("policy" in input) && input.sigs.length === 1 && input.sigs[0]!.key_index === 0;
       const own = "signature" in input && input.policy === policy;
-      const spentBy = spent[i]!.lock.type === "pay" && spent[i]!.lock.address === owner;
+      const lock = spent[i]!.lock;
+      const spentBy = (lock.type === "pay" || lock.type === "timed") && lock.address === owner;
       if (seen.has(id) || !(own || ref) || !spentBy) fail("mismatch", "Invalid funding input");
       seen.add(id);
       const s = sign(network, sighash(chainId(network), tx, spent, i), context);

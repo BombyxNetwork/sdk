@@ -319,7 +319,7 @@ async function checkFrom(w: Wallet, p: PreparedBase & { refund_address: string |
   const a = (await w.addresses()).addresses.find((x) => x.index === index);
   if (!a) return mismatch("from_index is not a wallet address");
   const want = toHex(parseAddress(a.address, net));
-  if (!c.spent.every((o) => o.lock.type === "pay" && o.lock.address === want)) mismatch("inputs not all from from_index");
+  if (!c.spent.every((o) => (o.lock.type === "pay" || o.lock.type === "timed") && o.lock.address === want)) mismatch("inputs not all from from_index");
   if (c.changeAddress !== null && c.changeAddress !== want) mismatch("change not back to from_index");
   if (p.refund_address === null || toHex(parseAddress(p.refund_address, net)) !== want) mismatch("refund address");
 }

@@ -254,6 +254,10 @@ class Verify(Base):
         self.rejects(lambda: b.check_payment(p, self.to, 1_500_000_000, max_fee=9_999), "fee")
         self.rejects(lambda: b.check_payment({**p, "txid": "00" * 48}, self.to, 1_500_000_000), "mismatch")
         self.rejects(lambda: b.check_payment({**p, "spent_hex": []}, self.to, 1_500_000_000), "mismatch")
+        timed = [{"value": "5000000000", "lock": {"type": "timed", "address": self.owner, "unlock": "7"}}]
+        self.assertEqual(b.check_payment(prepared(self.tx, timed), self.to, 1_500_000_000).inputs_total, 5_000_000_000)
+        timed[0]["lock"]["address"] = "33" * 32
+        self.rejects(lambda: b.check_payment(prepared(self.tx, timed), self.to, 1_500_000_000), "mismatch")
         foreign = [{"value": "5000000000", "lock": {"type": "pay", "address": "33" * 32}}]
         self.rejects(lambda: b.check_payment(prepared(self.tx, foreign), self.to, 1_500_000_000), "mismatch")
         two = copy.deepcopy(self.tx)

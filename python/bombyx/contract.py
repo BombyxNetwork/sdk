@@ -1,4 +1,9 @@
-"""Parse contract IDLs, encode instructions, decode events, derive account identifiers, and calculate storage deposits. IDLs describe instruction arguments, account permissions, event fields, and named program errors; see the Contract IDL reference. Deposit helpers return integer atoms, where 1 BOMX equals 100 000 000 atoms."""
+"""Parse contract IDLs, encode instructions, decode events, derive account identifiers, and calculate storage deposits. IDLs describe instruction arguments, account permissions, event fields, and named program errors; see the Contract IDL reference. Deposit helpers return integer atoms, where 1 BOMX equals 100 000 000 atoms.
+
+Attributes:
+    SYSTEM_PROGRAMS: IDs of the system programs preset in the genesis state, keyed by name: BRC-1 tokens, multisig
+        vaults, escrow offers, Merkle airdrops and Wrapped BOMX.
+"""
 from __future__ import annotations
 
 import json
@@ -506,7 +511,6 @@ def system_program_id(name: str) -> str:
 
 
 SYSTEM_PROGRAMS: dict[str, str] = {n: system_program_id(n) for n in ("brc1", "multisig", "escrow", "airdrop", "wbomx")}
-"""IDs of the system programs preset in the genesis state."""
 
 
 def encode_seeds(seeds: list) -> bytes:

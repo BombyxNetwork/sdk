@@ -330,7 +330,11 @@ export type Tx =
   /** Contract WebAssembly code as lowercase hexadecimal. */
   code: string;
   /** Deterministic deployment: the program ID becomes H(authority, salt, code); null derives it from the txid. */
-  salt: { authority: Hex32; salt: Hex32 } | null;
+  salt: {
+  /** Address that must sign the first funding input. */
+  authority: Hex32;
+  /** 32-byte salt chosen by the authority. */
+  salt: Hex32 } | null;
   /** Explicit transaction outputs in encoded order. */
   outputs: Output[] }
   | {

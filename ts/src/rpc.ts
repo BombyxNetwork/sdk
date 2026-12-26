@@ -259,7 +259,9 @@ export type BlockRef = number | Hex48;
 /** Mining height at which the output was created. */
  mining_height: number;
 /** Whether the output is a reward or seat fee paid at seat settlement. */
- coinbase: boolean }
+ coinbase: boolean;
+/** Only on timed outputs: mining height at which the output unlocks; the spent output's lock is timed with this address and height. */
+ unlock?: number }
 /** Settlement status of a mining block's seat. */
  export type SeatStatus = "pending" | "paid" | "burned";
 /** The seat of the best-chain mining block at a mining height. */
@@ -707,11 +709,14 @@ export class NodeRpc {
   /**
    * Lists unspent outputs for an address.
    * @param address - Address accepted by the node RPC.
+   * @param opts - Set timed to also list timed outputs that are already spendable; they carry unlock.
    * @returns Spendable outputs with amounts in decimal-string atoms; unsettled rewards are not included.
    * @throws HttpError if the response is non-successful or contains invalid JSON; transport errors propagate.
    * @throws RpcError if the node reports an RPC error or the response envelope is invalid.
    */
-  getUtxos(address: string): Promise<Utxo[]> { return this.call("getutxos", [address]); }
+  getUtxos(address: string, opts: {
+  /** Also list timed outputs whose unlock height has been reached. */
+  timed?: boolean } = {}): Promise<Utxo[]> { return this.call("getutxos", opts.timed ? [address, true] : [address]); }
   /**
    * Reads the spend policy an address registered on the best chain; later spends from it can use reference witnesses.
    * @param address - Address accepted by the node RPC.
