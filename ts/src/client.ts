@@ -1,5 +1,6 @@
 import { type Fetch, HttpError, type Json, formatBomx, requestJson, trimBase } from "./http.js";
 import type { U64 } from "./tx.js";
+import { BombyxError } from "./bytes.js";
 
 /** Metadata for an uploaded or generated JSONL file. */
 export interface FileObject {
@@ -270,6 +271,67 @@ export interface List<T> {
   /** Last item ID in this page, or null for an empty page. */
   last_id?: string | null }
 
+/** Batch endpoint of extract-article tool lines. */
+export const EXTRACT_ARTICLE_ENDPOINT: string = "/v1/bombyx/tools/extract-article";
+
+/** Article fields returned by the extract-article tool. */
+export interface Article {
+  /** Author name, or null when none was found. */
+  author: string | null;
+  /** Publication date as YYYY-MM-DD, or null when none was found. */
+  date: string | null;
+  /** Main text; empty when the page has no article body. */
+  text: string;
+  /** Headline, or null when none was found. */
+  title: string | null }
+
+/** Successful extract-article result body. */
+export interface ArticleResult {
+  /** Confidence that all four fields are right, 0..=1000. */
+  confidence: number;
+  /** Whether the line went to the fallback model. */
+  escalated: boolean;
+  /** Raw fallback model answer, present only when escalated. */
+  fallback_content?: string;
+  /** Extracted article. */
+  output: Article;
+  /** Tool name, always extract-article. */
+  tool: "extract-article" }
+
+/**
+ * Builds one JSONL input line for the extract-article tool, without the trailing newline.
+ * @example
+ * ```ts
+ * const input = pages.map((p, i) => extractArticleLine({ customId: `p${i}`, model: "webx-1", html: p.html, url: p.url })).join("\n") + "\n";
+ * const file = await client.uploadFile(input);
+ * await client.createBatch({ inputFileId: file.id, endpoint: EXTRACT_ARTICLE_ENDPOINT });
+ * ```
+ * @param o - Line custom ID, tool model name, page HTML, optional page URL used as a feature only, and optional escalate flag (the service defaults it to true) that allows the fallback model for low-confidence lines.
+ * @returns The line as compact JSON text.
+ * @throws BombyxError if customId, model or html is empty, or url is empty or longer than 2048 characters.
+ */
+export function extractArticleLine(o: {
+  /** Caller ID copied to the result line. */
+  customId: string;
+  /** Tool model name, such as webx-1. */
+  model: string;
+  /** Page HTML. */
+  html: string;
+  /** Page URL, 1..=2048 characters; never fetched. */
+  url?: string;
+  /** Whether low-confidence lines may go to the fallback model. */
+  escalate?: boolean }): string {
+  if (!o.customId || !o.model || !o.html) throw new BombyxError("format", "customId, model and html must be non-empty");
+  const body: { [k: string]: Json } = { model: o.model, html: o.html };
+  if (o.url !== undefined) {
+    const n = [...o.url].length;
+    if (n < 1 || n > 2048) throw new BombyxError("range", "url must be 1..=2048 characters");
+    body.url = o.url;
+  }
+  if (o.escalate !== undefined) body.escalate = o.escalate;
+  return JSON.stringify({ custom_id: o.customId, method: "POST", url: EXTRACT_ARTICLE_ENDPOINT, body });
+}
+
 /** Batch statuses that stop waitBatch polling. */
 export const BATCH_FINAL: readonly BatchStatus[] = ["completed", "failed", "expired", "cancelled"];
 
@@ -403,10 +465,12 @@ export class BatchClient {
     /** Optional batch spending cap in bigint atoms; serialized as BOMX text. */
     maxPrice?: bigint;
     /** Optional retry key sent unchanged in the Idempotency-Key header. */
-    idempotencyKey?: string }): Promise<Batch> {
+    idempotencyKey?: string;
+    /** Endpoint of the input lines: `/v1/chat/completions` (default) or `/v1/bombyx/tools/<tool>` for tool models. */
+    endpoint?: string }): Promise<Batch> {
     const metadata: { [k: string]: Json } = { ...(o.metadata ?? {}) };
     if (o.maxPrice !== undefined) metadata.max_price = formatBomx(o.maxPrice);
-    const b: { [k: string]: Json } = { input_file_id: o.inputFileId, endpoint: "/v1/chat/completions", completion_window: "24h" };
+    const b: { [k: string]: Json } = { input_file_id: o.inputFileId, endpoint: o.endpoint ?? "/v1/chat/completions", completion_window: "24h" };
     if (Object.keys(metadata).length) b.metadata = metadata;
     return this.req("POST", "/v1/batches", b, o.idempotencyKey !== undefined ? { "idempotency-key": o.idempotencyKey } : undefined);
   }

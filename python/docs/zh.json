@@ -1162,5 +1162,14 @@
   "salted_program_id.Returns": "程序 ID，64 位小写十六进制。",
   "system_program_id": "派生创世状态中预置的系统程序的 ID。",
   "system_program_id.Args.name": "系统程序名称。",
-  "system_program_id.Returns": "程序 ID，64 位小写十六进制。"
+  "system_program_id.Returns": "程序 ID，64 位小写十六进制。",
+  "EXTRACT_ARTICLE_ENDPOINT": "extract-article 工具行的批次 endpoint。",
+  "extract_article_line": "构造一行 extract-article 工具的 JSONL 输入，不含末尾换行。",
+  "extract_article_line.Args.custom_id": "复制到结果行的调用方 ID。",
+  "extract_article_line.Args.model": "工具模型名，例如 webx-1。",
+  "extract_article_line.Args.html": "页面 HTML。",
+  "extract_article_line.Args.url": "可选页面 URL，1..=2048 个字符，仅作特征，不会被访问。",
+  "extract_article_line.Args.escalate": "可选标志，允许低置信度行交给兜底模型；服务端缺省为 True。",
+  "extract_article_line.Returns": "紧凑 JSON 文本形式的行。",
+  "extract_article_line.Raises.BombyxError": "custom_id、model 或 html 为空，或 url 为空或超过 2048 个字符。"
 }

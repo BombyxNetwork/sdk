@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  BatchClient, BombyxError, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, loaderId, parseBomx, programMetaId, type TipEvent,
+  BatchClient, BombyxError, EXTRACT_ARTICLE_ENDPOINT, extractArticleLine, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, loaderId, parseBomx, programMetaId, type TipEvent,
 } from "../src/index.js";
 import { localNode, localNodeCookie, readCookie, rpcFromCookie } from "../src/node.js";
 import { mock, type WsConn } from "./mock.js";
@@ -245,4 +245,12 @@ test("fetchAccount decodes with the registered IDL", async () => {
   } finally {
     await m.close();
   }
+});
+
+test("extractArticleLine", () => {
+  assert.equal(extractArticleLine({ customId: "p1", model: "webx-1", html: "<p>é</p>", url: "https://x.example/a", escalate: false }), '{"custom_id":"p1","method":"POST","url":"/v1/bombyx/tools/extract-article","body":{"model":"webx-1","html":"<p>é</p>","url":"https://x.example/a","escalate":false}}');
+  assert.deepEqual(JSON.parse(extractArticleLine({ customId: "p2", model: "webx-1", html: "<p>x</p>" })).body, { model: "webx-1", html: "<p>x</p>" });
+  assert.equal(JSON.parse(extractArticleLine({ customId: "p", model: "m", html: "h", url: "é".repeat(2048) })).url, EXTRACT_ARTICLE_ENDPOINT);
+  for (const bad of [{ customId: "", model: "webx-1", html: "<p>x</p>" }, { customId: "p", model: "webx-1", html: "" }, { customId: "p", model: "webx-1", html: "h", url: "" }, { customId: "p", model: "webx-1", html: "h", url: "😀".repeat(2049) }])
+    assert.throws(() => extractArticleLine(bad), BombyxError);
 });

@@ -485,6 +485,14 @@ class Explorer(unittest.TestCase):
 
 
 class Bridge(unittest.TestCase):
+    def test_extract_article_line(self):
+        want = '{"custom_id":"p1","method":"POST","url":"/v1/bombyx/tools/extract-article","body":{"model":"webx-1","html":"<p>é</p>","url":"https://x.example/a","escalate":false}}'
+        self.assertEqual(b.extract_article_line("p1", "webx-1", "<p>é</p>", "https://x.example/a", False), want)
+        self.assertEqual(json.loads(b.extract_article_line("p2", "webx-1", "<p>x</p>"))["body"], {"model": "webx-1", "html": "<p>x</p>"})
+        for bad in (("", "webx-1", "<p>x</p>", None), ("p", "webx-1", "", None), ("p", "webx-1", "<p>x</p>", ""), ("p", "webx-1", "<p>x</p>", "é" * 2049)):
+            self.assertRaises(BombyxError, b.extract_article_line, *bad)
+        self.assertEqual(json.loads(b.extract_article_line("p", "m", "h", "é" * 2048))["body"]["url"], "é" * 2048)
+
     def test_batch_flow(self):
         state = {"n": 0}
 

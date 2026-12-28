@@ -22,7 +22,7 @@ from .verify import Checked, check_call, check_deploy, check_payment
 
 __version__ = "0.6.0"
 from ._http import ApiError
-from .client import BatchClient
+from .client import EXTRACT_ARTICLE_ENDPOINT, BatchClient, extract_article_line
 from .explorer import Explorer
 from .openai_compat import openai_client
 from .rpc import NodeRpc, RpcError, RpcSocket, Subscription, WsClosed, local_node, local_node_cookie, read_cookie
@@ -43,7 +43,7 @@ __all__ = [
     "signed_inputs", "txid", "wtxid",
     "Checked", "check_call", "check_deploy", "check_payment",
     "ApiError",
-    "BatchClient",
+    "BatchClient", "EXTRACT_ARTICLE_ENDPOINT", "extract_article_line",
     "Explorer",
     "openai_client",
     "NodeRpc", "RpcError", "RpcSocket", "Subscription", "WsClosed", "local_node", "local_node_cookie",

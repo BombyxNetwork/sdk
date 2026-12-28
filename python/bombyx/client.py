@@ -4,7 +4,10 @@ The service holds the customer key, requests quotes, and meters usage;
 this client uploads JSONL and exposes the service responses unchanged.
 Amounts in responses are decimal strings in atoms unless named otherwise,
 with 1 BOMX = 100 000 000 atoms. HTTP and transport failures are propagated;
-see the Batch API reference for response fields and server-side validation."""
+see the Batch API reference for response fields and server-side validation.
+
+Attributes:
+    EXTRACT_ARTICLE_ENDPOINT: Batch endpoint of extract-article tool lines."""
 from __future__ import annotations
 
 import json
@@ -14,9 +17,50 @@ import urllib.parse
 from collections.abc import Callable
 
 from ._http import JsonApi, query
+from ._bytes import BombyxError
 from .wallet import format_bomx
 
 FINAL = ("completed", "failed", "expired", "cancelled")
+
+
+EXTRACT_ARTICLE_ENDPOINT: str = "/v1/bombyx/tools/extract-article"
+
+
+def extract_article_line(custom_id: str, model: str, html: str, url: str | None = None,
+                         escalate: bool | None = None) -> str:
+    """Build one JSONL input line for the extract-article tool, without the trailing newline.
+
+    Example::
+
+        lines = [extract_article_line(f"p{i}", "webx-1", p.html, p.url) for i, p in enumerate(pages)]
+        f = client.upload_file(("\\n".join(lines) + "\\n").encode())
+        client.create_batch(f["id"], endpoint=EXTRACT_ARTICLE_ENDPOINT)
+
+    Args:
+        custom_id: Caller ID copied to the result line.
+        model: Tool model name, such as webx-1.
+        html: Page HTML.
+        url: Optional page URL, 1..=2048 characters, used as a feature only and never fetched.
+        escalate: Optional flag allowing the fallback model for low-confidence lines;
+            the service defaults it to True.
+
+    Returns:
+        The line as compact JSON text.
+
+    Raises:
+        BombyxError: If custom_id, model or html is empty, or url is empty or longer
+            than 2048 characters."""
+    if not custom_id or not model or not html:
+        raise BombyxError("format", "custom_id, model and html must be non-empty")
+    body: dict = {"model": model, "html": html}
+    if url is not None:
+        if not 1 <= len(url) <= 2048:
+            raise BombyxError("range", "url must be 1..=2048 characters")
+        body["url"] = url
+    if escalate is not None:
+        body["escalate"] = bool(escalate)
+    line = {"custom_id": custom_id, "method": "POST", "url": EXTRACT_ARTICLE_ENDPOINT, "body": body}
+    return json.dumps(line, ensure_ascii=False, separators=(",", ":"))
 
 
 def _seg(s: str) -> str:
@@ -195,7 +239,8 @@ class BatchClient(JsonApi):
             metadata: Optional metadata copied into the request.
             max_price_atoms: Optional integer price cap in atoms; converted to BOMX text
                 and stored in metadata.max_price, replacing any existing value.
-            endpoint: Inference endpoint for the batch, normally /v1/chat/completions.
+            endpoint: Endpoint of the input lines: /v1/chat/completions, or
+                /v1/bombyx/tools/<tool> for tool models such as extract-article.
             completion_window: Completion-window string passed to the service, normally "24h".
             idempotency_key: Optional Idempotency-Key header, forwarded unchanged; reuse
                 the same key and request parameters when retrying a batch creation.

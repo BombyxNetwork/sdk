@@ -25,7 +25,7 @@ GROUPS = [
     ("Node RPC", "节点 RPC", "RpcError read_cookie local_node_cookie local_node NodeRpc WsClosed RpcSocket Subscription"),
     ("Explorer", "区块浏览器", "Explorer"),
     ("Wallet", "钱包", "SentTx Authorized Wallet"),
-    ("AI batch client", "AI 批处理客户端", "BatchClient openai_client"),
+    ("AI batch client", "AI 批处理客户端", "BatchClient openai_client EXTRACT_ARTICLE_ENDPOINT extract_article_line"),
     ("Bytes and amounts", "字节与金额", "BombyxError U64_MAX MAX_AMOUNT ATOMS_PER_BOMX format_bomx from_hex "
                                    "tagged_hash tagged_hash32 Tag"),
     ("Binary codec", "二进制编解码", "PREV TERMS LOCK OUTPUT AUTH TX encode decode"),

@@ -28,7 +28,7 @@ const groups = [
     AuthorizeRequest AuthPreview Pairing PendingBridgeRequest FlowOptions TxResult AuthorizeResult
     WalletOptions Wallet`],
   ["AI batch client", "AI 批处理客户端", `FileObject ModelObject Quote BatchStatus Batch BatchReview BillingOpenOrder BillingClosedOrder
-    Billing List BATCH_FINAL BatchClient`],
+    Billing List BATCH_FINAL BatchClient EXTRACT_ARTICLE_ENDPOINT Article ArticleResult extractArticleLine`],
   ["Signing", "签名", `recoveryWords isRecoveryWord recover messageDigest deriveSigner verifyMessage`],
   ["Node.js helpers", "Node.js 辅助函数", `readCookie readPasswordFile rpcFromCookie rpcFromPasswordFile localNodeCookie localNode`],
   ["Bytes and amounts", "字节与金额", `BombyxError U64_MAX MAX_AMOUNT ATOMS_PER_BOMX AmountJson formatBomx parseBomx toHex fromHex concat equalBytes

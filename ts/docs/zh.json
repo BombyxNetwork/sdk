@@ -1638,5 +1638,21 @@
   "saltedProgramId.throws.0": "authority 或 salt 不是有效的 32 字节小写十六进制时抛出 BombyxError。",
   "systemProgramId": "派生在每个网络创世状态中预置的系统程序的 ID。",
   "systemProgramId.param.name": "系统程序名称。",
-  "systemProgramId.returns": "程序 ID，64 位小写十六进制。"
+  "systemProgramId.returns": "程序 ID，64 位小写十六进制。",
+  "Article": "extract-article 工具返回的文章字段。",
+  "Article.author": "作者名；未找到时为 null。",
+  "Article.date": "发布日期，格式 YYYY-MM-DD；未找到时为 null。",
+  "Article.text": "正文；页面无正文时为空串。",
+  "Article.title": "标题；未找到时为 null。",
+  "ArticleResult": "extract-article 成功结果行的 body。",
+  "ArticleResult.confidence": "四个字段全部正确的置信度，0..=1000。",
+  "ArticleResult.escalated": "该行是否交给兜底模型。",
+  "ArticleResult.fallback_content": "兜底模型原始回答，仅在 escalated 时出现。",
+  "ArticleResult.output": "抽取出的文章。",
+  "ArticleResult.tool": "工具名，恒为 extract-article。",
+  "EXTRACT_ARTICLE_ENDPOINT": "extract-article 工具行的批次 endpoint。",
+  "extractArticleLine": "构造一行 extract-article 工具的 JSONL 输入，不含末尾换行。",
+  "extractArticleLine.param.o": "行的 custom ID、工具模型名、页面 HTML、可选页面 URL（仅作特征）、可选 escalate 标志（服务端缺省为 true，允许低置信度行交给兜底模型）。",
+  "extractArticleLine.returns": "紧凑 JSON 文本形式的行。",
+  "extractArticleLine.throws.0": "customId、model 或 html 为空，或 url 为空或超过 2048 个字符时抛出 BombyxError。"
 }
