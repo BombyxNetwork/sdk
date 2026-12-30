@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  BatchClient, BombyxError, EXTRACT_ARTICLE_ENDPOINT, extractArticleLine, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, loaderId, parseBomx, programMetaId, type TipEvent,
+  BatchClient, BombyxError, EMBEDDING_ENDPOINT, EXTRACT_ARTICLE_ENDPOINT, RERANK_ENDPOINT, embeddingLine, extractArticleLine, rerankLine, Explorer, HttpError, MAX_AMOUNT, NodeRpc, RpcError, formatBomx, loaderId, parseBomx, programMetaId, type TipEvent,
 } from "../src/index.js";
 import { localNode, localNodeCookie, readCookie, rpcFromCookie } from "../src/node.js";
 import { mock, type WsConn } from "./mock.js";
@@ -253,4 +253,116 @@ test("extractArticleLine", () => {
   assert.equal(JSON.parse(extractArticleLine({ customId: "p", model: "m", html: "h", url: "é".repeat(2048) })).url, EXTRACT_ARTICLE_ENDPOINT);
   for (const bad of [{ customId: "", model: "webx-1", html: "<p>x</p>" }, { customId: "p", model: "webx-1", html: "" }, { customId: "p", model: "webx-1", html: "h", url: "" }, { customId: "p", model: "webx-1", html: "h", url: "😀".repeat(2049) }])
     assert.throws(() => extractArticleLine(bad), BombyxError);
+});
+
+test("BatchClient chatCompletion JSON and SSE stream", async () => {
+  const m = await mock((r) => {
+    assert.equal(r.headers.authorization, "Bearer bx-scoped");
+    assert.equal(r.url, "/v1/chat/completions");
+    const req = r.json as { stream?: boolean; model?: string; bombyx?: Record<string, unknown> };
+    if (req.model === "forbidden") return { status: 403, json: { error: { message: "key is not permitted for model forbidden" } } };
+    if (req.model === "mid-err") {
+      return {
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+        raw: 'data: {"id":"chatcmpl-e","object":"chat.completion.chunk","created":1,"model":"mid-err","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\ndata: {"error":{"message":"provider timed out","type":"timeout"}}\n\ndata: [DONE]\n\n',
+      };
+    }
+    if (!req.stream) {
+      return {
+        json: {
+          id: "chatcmpl-1",
+          object: "chat.completion",
+          created: 1735450000,
+          model: req.model,
+          choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+          bombyx: { batch_id: "batch_1", order: "aa".repeat(48), seq: 1, metered_atoms: "1234" },
+        },
+      };
+    }
+    const sse = [
+      ": keepalive\n\n",
+      'data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\n',
+      'data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b","choices":[{"index":0,"delta":{"content":"你"},"finish_reason":null}]}\n\n',
+      'data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b","choices":[{"index":0,"delta":{"content":"好"},"finish_reason":null}]}\n\n',
+      `data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5},"bombyx":{"batch_id":"batch_2","order":"${"bb".repeat(48)}","seq":2,"metered_atoms":"500"}}\n\n`,
+      "data: [DONE]\n\n",
+    ].join("");
+    return { headers: { "content-type": "text/event-stream; charset=utf-8" }, raw: sse };
+  });
+  try {
+    const c = new BatchClient({ url: m.url, apiKey: "bx-scoped" });
+    const res = await c.chatCompletion({
+      model: "qwen3.5-2b",
+      messages: [{ role: "user", content: "hi" }],
+      maxTokens: 64,
+      temperature: 0,
+      bombyx: { plainShares: "forbid", maxPrice: 5_000_000n, timeoutSecs: 30 },
+    });
+    assert.equal(res.choices[0]!.message.content, "ok");
+    assert.equal(res.bombyx?.metered_atoms, "1234");
+    assert.deepEqual(m.seen[0]!.json, {
+      model: "qwen3.5-2b",
+      messages: [{ role: "user", content: "hi" }],
+      stream: false,
+      max_tokens: 64,
+      temperature: 0,
+      bombyx: { plain_shares: "forbid", max_price: "0.05", timeout_secs: 30 },
+    });
+    const deltas: string[] = [];
+    let finish: string | null = null;
+    let metered: string | undefined;
+    for await (const chunk of c.chatCompletionStream({ model: "qwen3.5-2b", messages: [{ role: "user", content: "hi" }] })) {
+      if (chunk.choices[0]?.delta.content) deltas.push(chunk.choices[0].delta.content);
+      if (chunk.choices[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
+      if (chunk.bombyx) metered = chunk.bombyx.metered_atoms;
+    }
+    assert.equal(deltas.join(""), "你好");
+    assert.equal(finish, "stop");
+    assert.equal(metered, "500");
+    await assert.rejects(
+      async () => { for await (const _ of c.chatCompletionStream({ model: "forbidden", messages: [{ role: "user", content: "x" }] })) {} },
+      (e: unknown) => e instanceof HttpError && e.status === 403 && e.message.includes("forbidden"),
+    );
+    await assert.rejects(
+      async () => { for await (const _ of c.chatCompletionStream({ model: "mid-err", messages: [{ role: "user", content: "x" }] })) {} },
+      (e: unknown) => e instanceof HttpError && e.status === 502 && e.message.includes("timed out"),
+    );
+  } finally {
+    await m.close();
+  }
+});
+
+test("BatchClient embeddings and rerank helpers & online endpoints", async () => {
+  assert.equal(
+    embeddingLine({ customId: "e1", model: "bmx-embed-1", input: ["a", "b"], encodingFormat: "int8" }),
+    '{"custom_id":"e1","method":"POST","url":"/v1/embeddings","body":{"model":"bmx-embed-1","input":["a","b"],"encoding_format":"int8"}}',
+  );
+  assert.equal(
+    rerankLine({ customId: "r1", model: "bmx-rerank-1", query: "q", documents: ["d1", "d2"], topN: 1 }),
+    '{"custom_id":"r1","method":"POST","url":"/v1/rerank","body":{"model":"bmx-rerank-1","query":"q","documents":["d1","d2"],"top_n":1}}',
+  );
+  assert.throws(() => embeddingLine({ customId: "e", model: "m", input: [] }), BombyxError);
+  assert.throws(() => rerankLine({ customId: "r", model: "m", query: "q", documents: ["d"], topN: 2 }), BombyxError);
+
+  const m = await mock((r) => {
+    if (r.url === EMBEDDING_ENDPOINT) {
+      return { json: { object: "list", model: "bmx-embed-1", data: [{ object: "embedding", index: 0, embedding: [0.6, 0.8] }], bombyx: { batch_id: "b1", order: "aa".repeat(48), seq: 1, metered_atoms: "15" } } };
+    }
+    if (r.url === RERANK_ENDPOINT) {
+      return { json: { object: "list", model: "bmx-rerank-1", results: [{ index: 1, relevance_score: 0.9 }], bombyx: { batch_id: "b2", order: "aa".repeat(48), seq: 2, metered_atoms: "44" } } };
+    }
+    return { status: 404, json: { error: { message: "nope" } } };
+  });
+  try {
+    const c = new BatchClient({ url: m.url, apiKey: "bx-key" });
+    const er = await c.embeddings({ model: "bmx-embed-1", input: "hi", bombyx: { plainShares: "forbid", maxPrice: 1_000_000n } });
+    assert.deepEqual(er.data[0]!.embedding, [0.6, 0.8]);
+    assert.deepEqual(m.seen[0]!.json, { model: "bmx-embed-1", input: "hi", bombyx: { plain_shares: "forbid", max_price: "0.01" } });
+    const rr = await c.rerank({ model: "bmx-rerank-1", query: "q", documents: ["a", "b"], topN: 1 });
+    assert.equal(rr.results[0]!.index, 1);
+    assert.deepEqual(m.seen[1]!.json, { model: "bmx-rerank-1", query: "q", documents: ["a", "b"], top_n: 1 });
+  } finally {
+    await m.close();
+  }
 });

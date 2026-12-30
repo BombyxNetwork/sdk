@@ -273,6 +273,10 @@ export interface List<T> {
 
 /** Batch endpoint of extract-article tool lines. */
 export const EXTRACT_ARTICLE_ENDPOINT: string = "/v1/bombyx/tools/extract-article";
+/** Endpoint of embedding batch and online requests. */
+export const EMBEDDING_ENDPOINT: string = "/v1/embeddings";
+/** Endpoint of rerank batch and online requests. */
+export const RERANK_ENDPOINT: string = "/v1/rerank";
 
 /** Article fields returned by the extract-article tool. */
 export interface Article {
@@ -335,6 +339,273 @@ export function extractArticleLine(o: {
 /** Batch statuses that stop waitBatch polling. */
 export const BATCH_FINAL: readonly BatchStatus[] = ["completed", "failed", "expired", "cancelled"];
 
+/** A chat message sent to or returned from `/v1/chat/completions`. */
+export interface ChatMessage {
+  /** Message role. */
+  role: "system" | "user" | "assistant";
+  /** Message text content. */
+  content: string }
+
+/** Bombyx-specific per-request controls for `/v1/chat/completions`. */
+export interface ChatBombyxOptions {
+  /** Plain-share policy (`"allow"` or `"forbid"`). */
+  plainShares?: "allow" | "forbid";
+  /** Maximum spend cap in bigint atoms; serialized as BOMX text. */
+  maxPrice?: bigint;
+  /** End-to-end wait timeout in seconds (5..=600). */
+  timeoutSecs?: number }
+
+/** Parameters for online chat completions (`POST /v1/chat/completions`). */
+export interface ChatCompletionRequest {
+  /** Target model identifier. */
+  model: string;
+  /** Conversation messages. */
+  messages: ChatMessage[];
+  /** Optional maximum generated token count. */
+  maxTokens?: number;
+  /** Optional sampling temperature. */
+  temperature?: number;
+  /** Optional nucleus sampling top_p. */
+  topP?: number;
+  /** Optional deterministic RNG seed. */
+  seed?: number;
+  /** Optional stop sequences. */
+  stop?: string[];
+  /** Optional Bombyx settlement and privacy options. */
+  bombyx?: ChatBombyxOptions;
+  /** Optional abort signal. */
+  signal?: AbortSignal }
+
+/** Token usage counts returned by `/v1/chat/completions`. */
+export interface ChatUsage {
+  /** Prompt token count. */
+  prompt_tokens: number;
+  /** Completion token count. */
+  completion_tokens: number;
+  /** Total token count. */
+  total_tokens: number }
+
+/** Bombyx settlement metadata attached to a completed chat response. */
+export interface ChatBombyxMeta {
+  /** Underlying micro-batch identifier. */
+  batch_id: string;
+  /** Order ID, or null if not yet bound. */
+  order: string | null;
+  /** Order micro-batch sequence number, or null. */
+  seq: number | null;
+  /** Metered cost in decimal atoms. */
+  metered_atoms: U64 }
+
+/** Non-streaming OpenAI-compatible chat completion response. */
+export interface ChatCompletion {
+  /** Completion identifier (`chatcmpl-...`). */
+  id: string;
+  /** OpenAI-compatible object discriminator. */
+  object: "chat.completion";
+  /** Creation time as Unix seconds. */
+  created: number;
+  /** Model identifier. */
+  model: string;
+  /** Generated choices. */
+  choices: {
+    /** Choice index. */
+    index: number;
+    /** Assistant reply message. */
+    message: ChatMessage;
+    /** Stop reason, such as `stop` or `length`. */
+    finish_reason: string | null }[];
+  /** Token usage statistics. */
+  usage?: ChatUsage;
+  /** Bombyx settlement metadata. */
+  bombyx?: ChatBombyxMeta }
+
+/** One Server-Sent Events chunk from streaming `/v1/chat/completions`. */
+export interface ChatCompletionChunk {
+  /** Completion identifier (`chatcmpl-...`). */
+  id: string;
+  /** OpenAI-compatible object discriminator. */
+  object: "chat.completion.chunk";
+  /** Creation time as Unix seconds. */
+  created: number;
+  /** Model identifier. */
+  model: string;
+  /** Incremental choice deltas. */
+  choices: {
+    /** Choice index. */
+    index: number;
+    /** Incremental message delta. */
+    delta: {
+      /** Role announced in the opening chunk. */
+      role?: "assistant";
+      /** Incremental UTF-8 text fragment. */
+      content?: string };
+    /** Non-null on the terminal chunk. */
+    finish_reason: string | null }[];
+  /** Token usage statistics on the terminal chunk. */
+  usage?: ChatUsage;
+  /** Bombyx settlement metadata on the terminal chunk. */
+  bombyx?: ChatBombyxMeta }
+
+/** Parameters for online embeddings (`POST /v1/embeddings`). */
+export interface EmbeddingRequest {
+  /** Target embedding model identifier. */
+  model: string;
+  /** Single input string or array of 1..=128 strings. */
+  input: string | string[];
+  /** Optional encoding format (`"float"` or `"int8"`). */
+  encodingFormat?: "float" | "int8";
+  /** Optional Bombyx settlement and privacy options. */
+  bombyx?: ChatBombyxOptions;
+  /** Optional abort signal. */
+  signal?: AbortSignal }
+
+/** Online OpenAI-compatible embeddings response. */
+export interface EmbeddingResponse {
+  /** OpenAI-compatible object discriminator. */
+  object: "list";
+  /** Model identifier. */
+  model: string;
+  /** Ordered embedding items. */
+  data: {
+    /** Object discriminator. */
+    object: "embedding";
+    /** Input index. */
+    index: number;
+    /** Vector values (floats or int8 integers). */
+    embedding: number[] }[];
+  /** Token usage statistics. */
+  usage?: {
+    /** Prompt token count. */
+    prompt_tokens: number;
+    /** Total token count. */
+    total_tokens: number };
+  /** Bombyx settlement metadata. */
+  bombyx?: ChatBombyxMeta }
+
+/** Parameters for online reranking (`POST /v1/rerank`). */
+export interface RerankRequest {
+  /** Target rerank model identifier. */
+  model: string;
+  /** Search query text. */
+  query: string;
+  /** Non-empty array of candidate documents. */
+  documents: string[];
+  /** Optional maximum number of top results returned. */
+  topN?: number;
+  /** Optional Bombyx settlement and privacy options. */
+  bombyx?: ChatBombyxOptions;
+  /** Optional abort signal. */
+  signal?: AbortSignal }
+
+/** Online rerank response ordered by descending relevance score. */
+export interface RerankResponse {
+  /** OpenAI-compatible object discriminator. */
+  object: "list";
+  /** Model identifier. */
+  model: string;
+  /** Ranked candidate entries. */
+  results: {
+    /** Original document index. */
+    index: number;
+    /** Relevance score. */
+    relevance_score: number }[];
+  /** Token usage statistics. */
+  usage?: {
+    /** Total input token count across all candidate pairs. */
+    total_tokens: number };
+  /** Bombyx settlement metadata. */
+  bombyx?: ChatBombyxMeta }
+
+/**
+ * Builds one JSONL input line for `/v1/embeddings`, without the trailing newline.
+ * @param o - Caller customId, model name, input text(s), and optional encodingFormat.
+ * @returns Compact JSON text for one batch line.
+ * @throws BombyxError if customId, model, or input array is empty.
+ */
+export function embeddingLine(o: {
+  /** Caller ID copied to the result line. */
+  customId: string;
+  /** Embedding model name. */
+  model: string;
+  /** Input string or non-empty array of strings. */
+  input: string | string[];
+  /** Optional encoding format (`"float"` or `"int8"`). */
+  encodingFormat?: "float" | "int8" }): string {
+  if (!o.customId || !o.model || (Array.isArray(o.input) && o.input.length === 0)) {
+    throw new BombyxError("format", "customId, model and non-empty input are required");
+  }
+  const body: { [k: string]: Json } = { model: o.model, input: o.input };
+  if (o.encodingFormat !== undefined) body.encoding_format = o.encodingFormat;
+  return JSON.stringify({ custom_id: o.customId, method: "POST", url: EMBEDDING_ENDPOINT, body });
+}
+
+/**
+ * Builds one JSONL input line for `/v1/rerank`, without the trailing newline.
+ * @param o - Caller customId, model name, query, candidate documents, and optional topN.
+ * @returns Compact JSON text for one batch line.
+ * @throws BombyxError if customId, model, or documents is empty, or topN is out of range.
+ */
+export function rerankLine(o: {
+  /** Caller ID copied to the result line. */
+  customId: string;
+  /** Rerank model name. */
+  model: string;
+  /** Query string. */
+  query: string;
+  /** Non-empty array of candidate documents. */
+  documents: string[];
+  /** Optional top_n in 1..=documents.length. */
+  topN?: number }): string {
+  if (!o.customId || !o.model || o.documents.length === 0) {
+    throw new BombyxError("format", "customId, model and non-empty documents are required");
+  }
+  if (o.topN !== undefined && (!Number.isInteger(o.topN) || o.topN < 1 || o.topN > o.documents.length)) {
+    throw new BombyxError("range", `topN must be in 1..=${o.documents.length}`);
+  }
+  const body: { [k: string]: Json } = { model: o.model, query: o.query, documents: o.documents };
+  if (o.topN !== undefined) body.top_n = o.topN;
+  return JSON.stringify({ custom_id: o.customId, method: "POST", url: RERANK_ENDPOINT, body });
+}
+
+function bombyxMeta(bx?: ChatBombyxOptions): { [k: string]: Json } | undefined {
+  if (!bx) return undefined;
+  const out: { [k: string]: Json } = {};
+  if (bx.plainShares !== undefined) out.plain_shares = bx.plainShares;
+  if (bx.maxPrice !== undefined) out.max_price = formatBomx(bx.maxPrice);
+  if (bx.timeoutSecs !== undefined) out.timeout_secs = bx.timeoutSecs;
+  return Object.keys(out).length ? out : undefined;
+}
+
+function chatBody(o: ChatCompletionRequest, stream: boolean): { [k: string]: Json } {
+  const b: { [k: string]: Json } = {
+    model: o.model,
+    messages: o.messages.map((m) => ({ role: m.role, content: m.content })),
+    stream,
+  };
+  if (o.maxTokens !== undefined) b.max_tokens = o.maxTokens;
+  if (o.temperature !== undefined) b.temperature = o.temperature;
+  if (o.topP !== undefined) b.top_p = o.topP;
+  if (o.seed !== undefined) b.seed = o.seed;
+  if (o.stop !== undefined) b.stop = o.stop;
+  if (o.bombyx) {
+    const bx: { [k: string]: Json } = {};
+    if (o.bombyx.plainShares !== undefined) bx.plain_shares = o.bombyx.plainShares;
+    if (o.bombyx.maxPrice !== undefined) bx.max_price = formatBomx(o.bombyx.maxPrice);
+    if (o.bombyx.timeoutSecs !== undefined) bx.timeout_secs = o.bombyx.timeoutSecs;
+    if (Object.keys(bx).length) b.bombyx = bx;
+  }
+  return b;
+}
+
+function streamError(parsed: unknown): HttpError | null {
+  if (!parsed || typeof parsed !== "object" || !("error" in parsed)) return null;
+  const e = (parsed as { error: unknown }).error;
+  const msg = typeof e === "string" ? e
+    : e && typeof e === "object" && typeof (e as { message?: unknown }).message === "string" ? (e as { message: string }).message
+    : "stream error";
+  return new HttpError(502, msg, parsed);
+}
+
 /**
  * A client for the OpenAI-compatible batch API backed by AI service orders.
  * @example
@@ -366,7 +637,7 @@ export class BatchClient {
     this.f = o.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
-  private async req<T>(method: "GET" | "POST", path: string, body?: Json | FormData, extra?: Record<string, string>): Promise<T> {
+  private async req<T>(method: "GET" | "POST", path: string, body?: Json | FormData, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
     const headers: Record<string, string> = { ...extra, authorization: `Bearer ${this.key}` };
     let payload: string | FormData | undefined;
     if (body instanceof FormData) payload = body;
@@ -374,7 +645,7 @@ export class BatchClient {
       headers["content-type"] = "application/json";
       payload = JSON.stringify(body ?? {});
     }
-    return (await requestJson(this.f, this.base + path, { method, headers, body: payload })).body as T;
+    return (await requestJson(this.f, this.base + path, { method, headers, body: payload, signal })).body as T;
   }
 
   /**
@@ -565,6 +836,132 @@ export class BatchClient {
       if (Date.now() >= deadline) throw new Error(`batch ${id} still ${b.status} after ${o.timeoutMs} ms`);
       await new Promise((r) => setTimeout(r, o.intervalMs ?? 2000));
     }
+  }
+
+  /**
+   * Sends an online chat completion request (`POST /v1/chat/completions`, `stream: false`).
+   * @param o - Model, conversation messages, optional generation settings, and optional Bombyx privacy/budget controls.
+   * @returns The completed OpenAI-compatible chat response with usage and Bombyx settlement metadata.
+   * @throws BombyxError if bombyx.maxPrice is out of range; HttpError for non-2xx or invalid JSON responses.
+   */
+  chatCompletion(o: ChatCompletionRequest): Promise<ChatCompletion> {
+    return this.req("POST", "/v1/chat/completions", chatBody(o, false), undefined, o.signal);
+  }
+
+  /**
+   * Streams an online chat completion over Server-Sent Events (`POST /v1/chat/completions`, `stream: true`).
+   * Yields each parsed `chat.completion.chunk` until `[DONE]`.
+   * @param o - Model, conversation messages, optional generation settings, and optional Bombyx privacy/budget controls.
+   * @returns An async generator yielding incremental completion chunks.
+   * @throws BombyxError if bombyx.maxPrice is out of range; HttpError for non-2xx responses, malformed SSE JSON, or mid-stream error events.
+   */
+  async *chatCompletionStream(o: ChatCompletionRequest): AsyncGenerator<ChatCompletionChunk, void, void> {
+    const payload = JSON.stringify(chatBody(o, true));
+    const r = await this.f(`${this.base}/v1/chat/completions`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${this.key}`,
+        "content-type": "application/json",
+        accept: "text/event-stream",
+      },
+      body: payload,
+      redirect: "error",
+      signal: o.signal,
+    });
+    if (!r.ok) {
+      const text = await r.text();
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text);
+      } catch {}
+      const e = body && typeof body === "object" && "error" in body ? (body as { error: unknown }).error : undefined;
+      const msg = typeof e === "string" ? e
+        : e && typeof e === "object" && typeof (e as { message?: unknown }).message === "string" ? (e as { message: string }).message
+        : r.statusText || text.slice(0, 200);
+      throw new HttpError(r.status, msg, body);
+    }
+    if (!r.body) throw new HttpError(r.status, "empty stream body", null);
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let dataLines: string[] = [];
+    const flush = (): ChatCompletionChunk | "DONE" | null => {
+      if (!dataLines.length) return null;
+      const raw = dataLines.join("\n").trim();
+      dataLines = [];
+      if (!raw) return null;
+      if (raw === "[DONE]") return "DONE";
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new HttpError(r.status, "SSE event is not JSON", raw);
+      }
+      const err = streamError(parsed);
+      if (err) throw err;
+      return parsed as ChatCompletionChunk;
+    };
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        buf += done ? decoder.decode() : decoder.decode(value, { stream: true });
+        for (;;) {
+          const nl = buf.indexOf("\n");
+          if (nl < 0) break;
+          let line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          if (line.endsWith("\r")) line = line.slice(0, -1);
+          if (line === "") {
+            const ev = flush();
+            if (ev === "DONE") return;
+            if (ev) yield ev;
+          } else if (line.startsWith("data:")) {
+            const rest = line.slice(5);
+            dataLines.push(rest.startsWith(" ") ? rest.slice(1) : rest);
+          }
+        }
+        if (done) {
+          const tail = buf.endsWith("\r") ? buf.slice(0, -1) : buf;
+          if (tail.startsWith("data:")) {
+            const rest = tail.slice(5);
+            dataLines.push(rest.startsWith(" ") ? rest.slice(1) : rest);
+          }
+          const ev = flush();
+          if (ev && ev !== "DONE") yield ev;
+          return;
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  }
+
+  /**
+   * Sends a synchronous online embedding request (`POST /v1/embeddings`).
+   * @param o - Model, input string or array of strings, optional encodingFormat, and optional Bombyx controls.
+   * @returns The completed OpenAI-compatible embeddings response with Bombyx settlement metadata.
+   * @throws BombyxError if bombyx.maxPrice is out of range; HttpError for non-2xx or invalid JSON responses.
+   */
+  embeddings(o: EmbeddingRequest): Promise<EmbeddingResponse> {
+    const b: { [k: string]: Json } = { model: o.model, input: o.input };
+    if (o.encodingFormat !== undefined) b.encoding_format = o.encodingFormat;
+    const bx = bombyxMeta(o.bombyx);
+    if (bx) b.bombyx = bx;
+    return this.req("POST", EMBEDDING_ENDPOINT, b, undefined, o.signal);
+  }
+
+  /**
+   * Sends a synchronous online rerank request (`POST /v1/rerank`).
+   * @param o - Model, query, candidate documents, optional topN, and optional Bombyx controls.
+   * @returns The completed rerank response ordered by descending relevance score.
+   * @throws BombyxError if bombyx.maxPrice is out of range; HttpError for non-2xx or invalid JSON responses.
+   */
+  rerank(o: RerankRequest): Promise<RerankResponse> {
+    const b: { [k: string]: Json } = { model: o.model, query: o.query, documents: o.documents };
+    if (o.topN !== undefined) b.top_n = o.topN;
+    const bx = bombyxMeta(o.bombyx);
+    if (bx) b.bombyx = bx;
+    return this.req("POST", RERANK_ENDPOINT, b, undefined, o.signal);
   }
 
   /**

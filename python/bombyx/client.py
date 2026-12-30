@@ -14,9 +14,9 @@ import json
 import os
 import time
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
-from ._http import JsonApi, query
+from ._http import ApiError, JsonApi, open_stream, query
 from ._bytes import BombyxError
 from .wallet import format_bomx
 
@@ -24,6 +24,34 @@ FINAL = ("completed", "failed", "expired", "cancelled")
 
 
 EXTRACT_ARTICLE_ENDPOINT: str = "/v1/bombyx/tools/extract-article"
+EMBEDDING_ENDPOINT: str = "/v1/embeddings"
+RERANK_ENDPOINT: str = "/v1/rerank"
+
+
+def embedding_line(custom_id: str, model: str, input: str | list[str],
+                   encoding_format: str | None = None) -> str:
+    """Build one JSONL input line for ``/v1/embeddings``, without the trailing newline."""
+    if not custom_id or not model or (isinstance(input, list) and not input):
+        raise BombyxError("format", "custom_id, model and non-empty input are required")
+    body: dict = {"model": model, "input": input}
+    if encoding_format is not None:
+        body["encoding_format"] = encoding_format
+    line = {"custom_id": custom_id, "method": "POST", "url": EMBEDDING_ENDPOINT, "body": body}
+    return json.dumps(line, ensure_ascii=False, separators=(",", ":"))
+
+
+def rerank_line(custom_id: str, model: str, query: str, documents: list[str],
+                top_n: int | None = None) -> str:
+    """Build one JSONL input line for ``/v1/rerank``, without the trailing newline."""
+    if not custom_id or not model or not documents:
+        raise BombyxError("format", "custom_id, model and non-empty documents are required")
+    if top_n is not None and (type(top_n) is not int or not 1 <= top_n <= len(documents)):
+        raise BombyxError("range", f"top_n must be in 1..={len(documents)}")
+    body: dict = {"model": model, "query": query, "documents": documents}
+    if top_n is not None:
+        body["top_n"] = top_n
+    line = {"custom_id": custom_id, "method": "POST", "url": RERANK_ENDPOINT, "body": body}
+    return json.dumps(line, ensure_ascii=False, separators=(",", ":"))
 
 
 def extract_article_line(custom_id: str, model: str, html: str, url: str | None = None,
@@ -76,6 +104,51 @@ def multipart(fields: dict, file_field: str, filename: str, data: bytes) -> tupl
                  f"Content-Type: application/octet-stream\r\n\r\n".encode() + data + b"\r\n")
     return b"".join(parts) + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
+
+
+def _chat_body(model: str, messages: list[dict], *, stream: bool, max_tokens: int | None,
+               temperature: float | None, top_p: float | None, seed: int | None,
+               stop: list[str] | None, plain_shares: str | None,
+               max_price_atoms: int | None, timeout_secs: int | None) -> dict:
+    body: dict = {"model": model, "messages": messages, "stream": stream}
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
+    if temperature is not None:
+        body["temperature"] = temperature
+    if top_p is not None:
+        body["top_p"] = top_p
+    if seed is not None:
+        body["seed"] = seed
+    if stop is not None:
+        body["stop"] = stop
+    bx: dict = {}
+    if plain_shares is not None:
+        bx["plain_shares"] = plain_shares
+    if max_price_atoms is not None:
+        bx["max_price"] = format_bomx(max_price_atoms)
+    if timeout_secs is not None:
+        bx["timeout_secs"] = timeout_secs
+    if bx:
+        body["bombyx"] = bx
+    return body
+
+
+def _parse_sse_event(data_lines: list[str], status: int) -> dict | str | None:
+    if not data_lines:
+        return None
+    raw = "\n".join(data_lines).strip()
+    if not raw:
+        return None
+    if raw == "[DONE]":
+        return "DONE"
+    parsed = json.loads(raw)
+    if isinstance(parsed, dict) and "error" in parsed:
+        err = parsed["error"]
+        msg = err.get("message") if isinstance(err, dict) else err
+        raise ApiError(502, msg if isinstance(msg, str) else str(err), parsed)
+    if not isinstance(parsed, dict):
+        raise ApiError(status, "SSE event is not a JSON object", parsed)
+    return parsed
 
 
 def _seen(r: dict) -> dict:
@@ -423,6 +496,129 @@ class BatchClient(JsonApi):
             if deadline is not None and time.monotonic() >= deadline:
                 raise TimeoutError(f"batch {id} still {b.get('status')}")
             time.sleep(interval)
+
+    def chat_completion(self, model: str, messages: list[dict], *,
+                        max_tokens: int | None = None, temperature: float | None = None,
+                        top_p: float | None = None, seed: int | None = None,
+                        stop: list[str] | None = None, plain_shares: str | None = None,
+                        max_price_atoms: int | None = None,
+                        timeout_secs: int | None = None) -> dict:
+        """Send an online non-streaming chat completion request (``POST /v1/chat/completions``).
+
+        Args:
+            model: Target model identifier.
+            messages: Conversation message dicts with ``role`` and ``content``.
+            max_tokens: Optional generated token limit.
+            temperature: Optional sampling temperature.
+            top_p: Optional nucleus sampling threshold.
+            seed: Optional deterministic RNG seed.
+            stop: Optional list of stop sequences.
+            plain_shares: Optional ``"allow"`` or ``"forbid"`` plain-share policy.
+            max_price_atoms: Optional spend cap in integer atoms; serialized as BOMX text.
+            timeout_secs: Optional end-to-end wait timeout in seconds (5..=600).
+
+        Returns:
+            The decoded OpenAI-compatible ``chat.completion`` dict with ``usage`` and ``bombyx`` metadata.
+
+        Raises:
+            BombyxError: If ``max_price_atoms`` is outside the valid BOMX amount range.
+            ApiError: If the service rejects the HTTP request."""
+        body = _chat_body(
+            model, messages, stream=False, max_tokens=max_tokens, temperature=temperature,
+            top_p=top_p, seed=seed, stop=stop, plain_shares=plain_shares,
+            max_price_atoms=max_price_atoms, timeout_secs=timeout_secs,
+        )
+        return self._post("/v1/chat/completions", body)
+
+    def chat_completion_stream(self, model: str, messages: list[dict], *,
+                               max_tokens: int | None = None, temperature: float | None = None,
+                               top_p: float | None = None, seed: int | None = None,
+                               stop: list[str] | None = None, plain_shares: str | None = None,
+                               max_price_atoms: int | None = None,
+                               timeout_secs: int | None = None) -> Iterator[dict]:
+        """Stream an online chat completion over Server-Sent Events (``POST /v1/chat/completions``).
+
+        Yields each parsed ``chat.completion.chunk`` dict until ``[DONE]``.
+
+        Args:
+            model: Target model identifier.
+            messages: Conversation message dicts with ``role`` and ``content``.
+            max_tokens: Optional generated token limit.
+            temperature: Optional sampling temperature.
+            top_p: Optional nucleus sampling threshold.
+            seed: Optional deterministic RNG seed.
+            stop: Optional list of stop sequences.
+            plain_shares: Optional ``"allow"`` or ``"forbid"`` plain-share policy.
+            max_price_atoms: Optional spend cap in integer atoms; serialized as BOMX text.
+            timeout_secs: Optional end-to-end wait timeout in seconds (5..=600).
+
+        Yields:
+            Decoded ``chat.completion.chunk`` dicts as deltas arrive.
+
+        Raises:
+            BombyxError: If ``max_price_atoms`` is outside the valid BOMX amount range.
+            ApiError: If the service returns a non-2xx status or emits a mid-stream error event."""
+        body = _chat_body(
+            model, messages, stream=True, max_tokens=max_tokens, temperature=temperature,
+            top_p=top_p, seed=seed, stop=stop, plain_shares=plain_shares,
+            max_price_atoms=max_price_atoms, timeout_secs=timeout_secs,
+        )
+        headers = {**self._headers, "Content-Type": "application/json", "Accept": "text/event-stream"}
+        raw_body = json.dumps(body).encode("utf-8")
+        with open_stream("POST", self.base_url + "/v1/chat/completions", headers, raw_body, self.timeout) as resp:
+            status = getattr(resp, "status", 200)
+            data_lines: list[str] = []
+            for raw_line in resp:
+                line = raw_line.decode("utf-8").rstrip("\r\n")
+                if line == "":
+                    ev = _parse_sse_event(data_lines, status)
+                    data_lines = []
+                    if ev == "DONE":
+                        return
+                    if isinstance(ev, dict):
+                        yield ev
+                elif line.startswith("data:"):
+                    rest = line[5:]
+                    data_lines.append(rest[1:] if rest.startswith(" ") else rest)
+            ev = _parse_sse_event(data_lines, status)
+            if isinstance(ev, dict):
+                yield ev
+
+    def embeddings(self, model: str, input: str | list[str], *,
+                   encoding_format: str | None = None, plain_shares: str | None = None,
+                   max_price_atoms: int | None = None, timeout_secs: int | None = None) -> dict:
+        """Send a synchronous online embedding request (``POST /v1/embeddings``)."""
+        body: dict = {"model": model, "input": input}
+        if encoding_format is not None:
+            body["encoding_format"] = encoding_format
+        bx: dict = {}
+        if plain_shares is not None:
+            bx["plain_shares"] = plain_shares
+        if max_price_atoms is not None:
+            bx["max_price"] = format_bomx(max_price_atoms)
+        if timeout_secs is not None:
+            bx["timeout_secs"] = timeout_secs
+        if bx:
+            body["bombyx"] = bx
+        return self._post(EMBEDDING_ENDPOINT, body)
+
+    def rerank(self, model: str, query: str, documents: list[str], *,
+               top_n: int | None = None, plain_shares: str | None = None,
+               max_price_atoms: int | None = None, timeout_secs: int | None = None) -> dict:
+        """Send a synchronous online rerank request (``POST /v1/rerank``)."""
+        body: dict = {"model": model, "query": query, "documents": documents}
+        if top_n is not None:
+            body["top_n"] = top_n
+        bx: dict = {}
+        if plain_shares is not None:
+            bx["plain_shares"] = plain_shares
+        if max_price_atoms is not None:
+            bx["max_price"] = format_bomx(max_price_atoms)
+        if timeout_secs is not None:
+            bx["timeout_secs"] = timeout_secs
+        if bx:
+            body["bombyx"] = bx
+        return self._post(RERANK_ENDPOINT, body)
 
     def results(self, batch: dict) -> tuple[str | None, str | None]:
         """Download a batch's output and error files as UTF-8 JSONL text.

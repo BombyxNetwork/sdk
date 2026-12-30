@@ -72,6 +72,19 @@ def request(method: str, url: str, headers: dict | None = None, body: bytes | No
         raise ApiError(e.code, msg, parsed) from None
 
 
+def open_stream(method: str, url: str, headers: dict | None = None, body: bytes | None = None,
+                timeout: float = 30.0):
+    """Opens a streaming HTTP response. Raises :class:`ApiError` on non-2xx."""
+    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    try:
+        opener = _DIRECT if _loopback(urllib.parse.urlsplit(url).hostname) else _DEFAULT
+        return opener.open(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        msg, parsed = _message(raw)
+        raise ApiError(e.code, msg, parsed) from None
+
+
 class JsonApi:
     """Base class for JSON clients with fixed headers."""
 

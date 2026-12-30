@@ -639,3 +639,115 @@ class FetchAccount(unittest.TestCase):
                          {"name": "TokenAccount", "fields": [["mint", "05" * 32], ["owner", "06" * 32], ["amount", "600"]]})
         self.assertIsNone(rpc.fetch_account("33" * 32))
         self.assertIsNone(rpc.program_idl("44" * 32))
+
+
+class ChatCompletions(unittest.TestCase):
+
+    def test_json_and_sse_streaming(self):
+        def app(h, method, path, body):
+            self.assertEqual(method, "POST")
+            self.assertEqual(path, "/v1/chat/completions")
+            self.assertEqual(h.headers.get("Authorization"), "Bearer bx-scoped")
+            req = json.loads(body)
+            if req.get("model") == "forbidden":
+                return 403, {"error": {"message": "key is not permitted for model forbidden"}}, "application/json"
+            if req.get("model") == "mid-err":
+                sse = (
+                    'data: {"id":"chatcmpl-e","object":"chat.completion.chunk","created":1,"model":"mid-err",'
+                    '"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\n'
+                    'data: {"error":{"message":"provider timed out","type":"timeout"}}\n\n'
+                    'data: [DONE]\n\n'
+                ).encode("utf-8")
+                return 200, sse, "text/event-stream; charset=utf-8"
+            if not req.get("stream"):
+                return 200, {
+                    "id": "chatcmpl-1",
+                    "object": "chat.completion",
+                    "created": 1735450000,
+                    "model": req["model"],
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6},
+                    "bombyx": {"batch_id": "batch_1", "order": "aa" * 48, "seq": 1, "metered_atoms": "1234"},
+                }, "application/json"
+            sse = (
+                ": keepalive\n\n"
+                'data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b",'
+                '"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}\n\n'
+                'data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b",'
+                '"choices":[{"index":0,"delta":{"content":"你"},"finish_reason":null}]}\n\n'
+                'data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b",'
+                '"choices":[{"index":0,"delta":{"content":"好"},"finish_reason":null}]}\n\n'
+                'data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1735450001,"model":"qwen3.5-2b",'
+                '"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],'
+                '"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5},'
+                '"bombyx":{"batch_id":"batch_2","order":"bb" * 48,"seq":2,"metered_atoms":"500"}}\n\n'
+                'data: [DONE]\n\n'
+            ).replace('"bb" * 48', '"' + "bb" * 48 + '"').encode("utf-8")
+            return 200, sse, "text/event-stream; charset=utf-8"
+
+        srv = Server(app)
+        self.addCleanup(srv.close)
+        c = b.BatchClient(srv.url, "bx-scoped")
+        res = c.chat_completion(
+            "qwen3.5-2b",
+            [{"role": "user", "content": "hi"}],
+            max_tokens=64,
+            temperature=0,
+            plain_shares="forbid",
+            max_price_atoms=5_000_000,
+            timeout_secs=30,
+        )
+        self.assertEqual(res["choices"][0]["message"]["content"], "ok")
+        self.assertEqual(res["bombyx"]["metered_atoms"], "1234")
+        sent = json.loads(srv.log[0][3])
+        self.assertEqual(sent, {
+            "model": "qwen3.5-2b",
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": False,
+            "max_tokens": 64,
+            "temperature": 0,
+            "bombyx": {"plain_shares": "forbid", "max_price": "0.05", "timeout_secs": 30},
+        })
+        chunks = list(c.chat_completion_stream("qwen3.5-2b", [{"role": "user", "content": "hi"}]))
+        text = "".join(ch["choices"][0]["delta"].get("content", "") for ch in chunks)
+        self.assertEqual(text, "你好")
+        self.assertEqual(chunks[-1]["choices"][0]["finish_reason"], "stop")
+        self.assertEqual(chunks[-1]["bombyx"]["metered_atoms"], "500")
+        with self.assertRaises(ApiError) as cm:
+            list(c.chat_completion_stream("forbidden", [{"role": "user", "content": "x"}]))
+        self.assertEqual(cm.exception.status, 403)
+        with self.assertRaises(ApiError) as cm2:
+            list(c.chat_completion_stream("mid-err", [{"role": "user", "content": "x"}]))
+        self.assertEqual(cm2.exception.status, 502)
+        self.assertIn("timed out", cm2.exception.message)
+
+    def test_embeddings_and_rerank(self):
+        self.assertEqual(
+            b.embedding_line("e1", "bmx-embed-1", ["a", "b"], encoding_format="int8"),
+            '{"custom_id":"e1","method":"POST","url":"/v1/embeddings","body":{"model":"bmx-embed-1","input":["a","b"],"encoding_format":"int8"}}',
+        )
+        self.assertEqual(
+            b.rerank_line("r1", "bmx-rerank-1", "q", ["d1", "d2"], top_n=1),
+            '{"custom_id":"r1","method":"POST","url":"/v1/rerank","body":{"model":"bmx-rerank-1","query":"q","documents":["d1","d2"],"top_n":1}}',
+        )
+        with self.assertRaises(BombyxError):
+            b.embedding_line("e", "m", [])
+        with self.assertRaises(BombyxError):
+            b.rerank_line("r", "m", "q", ["d"], top_n=2)
+
+        def app(h, method, path, body):
+            if path == "/v1/embeddings":
+                return 200, {"object": "list", "model": "bmx-embed-1", "data": [{"object": "embedding", "index": 0, "embedding": [0.6, 0.8]}]}, "application/json"
+            if path == "/v1/rerank":
+                return 200, {"object": "list", "model": "bmx-rerank-1", "results": [{"index": 1, "relevance_score": 0.9}]}, "application/json"
+            return 404, {"error": {"message": "nope"}}, "application/json"
+
+        srv = Server(app)
+        self.addCleanup(srv.close)
+        c = b.BatchClient(srv.url, "bx-key")
+        er = c.embeddings("bmx-embed-1", "hi", plain_shares="forbid", max_price_atoms=1_000_000)
+        self.assertEqual(er["data"][0]["embedding"], [0.6, 0.8])
+        self.assertEqual(json.loads(srv.log[0][3]), {"model": "bmx-embed-1", "input": "hi", "bombyx": {"plain_shares": "forbid", "max_price": "0.01"}})
+        rr = c.rerank("bmx-rerank-1", "q", ["a", "b"], top_n=1)
+        self.assertEqual(rr["results"][0]["index"], 1)
+        self.assertEqual(json.loads(srv.log[1][3]), {"model": "bmx-rerank-1", "query": "q", "documents": ["a", "b"], "top_n": 1})
