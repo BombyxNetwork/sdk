@@ -1,7 +1,7 @@
-import { MAX_AMOUNT, U64_MAX, fail, parseDec, toHex } from "./bytes.js";
+import { MAX_AMOUNT, U64_MAX, fail, fromHex, parseDec, toHex } from "./bytes.js";
 import { type Network, addressToText, chainId, networkOf, parseAddress } from "./address.js";
 import { type AuthFields, type AuthFile, type AuthKind, checkAuthFile, parseAuthFile } from "./auth.js";
-import { programId } from "./contract.js";
+import { programId, saltedProgramId } from "./contract.js";
 import type { Hex32, Hex48, Tx, U64 } from "./tx.js";
 import { type CallIntent, type Checked, type Prepared, checkCall, checkDeploy, checkPayment } from "./verify.js";
 import { type Fetch, type Json, formatBomx, parseBomx, requestJson, trimBase } from "./http.js";
@@ -651,6 +651,10 @@ export class Wallet {
   deployPrepare(body: {
     /** Wasm program bytes encoded as hex. */
     code_hex: string;
+    /** Optional 32-byte salt as 64 hex digits for deterministic deployment. */
+    salt?: Hex32;
+    /** Optional flag to strip an embedded `bombyx.idl` custom section before deploying. */
+    strip_idl?: boolean;
     /** Optional requested transaction fee as a decimal string in atoms. */
     fee_atoms?: U64;
     /** Optional wallet address index used for funding and change. */
@@ -710,20 +714,27 @@ export class Wallet {
    * @throws BombyxError for invalid values, mismatched transaction or summary fields, an exceeded fee cap, or a rejected review; errors from the review callback; HttpError or fetch errors if a wallet API request fails.
    */
   async deploy(codeHex: string, opts: FlowOptions<DeployPrepared> & {
+    /** Optional 32-byte salt as 64 hex digits for deterministic program ID deployment. */
+    salt?: Hex32;
     /** Optional exact transaction fee in bigint atoms. */
     fee?: bigint;
     /** Optional wallet address index restricting funding, change, and the refund address. */
     fromIndex?: number } = {}): Promise<TxResult<DeployPrepared>> {
     const { network } = await this.network();
     const code = codeHex.toLowerCase();
-    const body: { code_hex: string; fee_atoms?: U64; from_index?: number } = { code_hex: code };
+    const body: { code_hex: string; salt?: Hex32; fee_atoms?: U64; from_index?: number } = { code_hex: code };
+    if (opts.salt !== undefined) body.salt = opts.salt.toLowerCase() as Hex32;
     if (opts.fee !== undefined) body.fee_atoms = parseDec(opts.fee.toString(), "fee").toString();
     if (opts.fromIndex !== undefined) body.from_index = u53(opts.fromIndex, "fromIndex");
     const p = await this.deployPrepare(body);
-    const c = checkDeploy(p, { code, maxFee: opts.maxFee });
+    const c = checkDeploy(p, { code, salt: body.salt, maxFee: opts.maxFee });
     checkCommon(p, c, network);
     same(amountOf(p.locked, "locked"), c.locked, "locked");
-    if (p.program_id !== programId(c.txid, 0)) mismatch("program id");
+    const deployTx = c.tx as Extract<Tx, { kind: "deploy" }>;
+    const expectedProgram = deployTx.salt
+      ? saltedProgramId(deployTx.salt.authority, deployTx.salt.salt, fromHex(code))
+      : programId(c.txid, 0);
+    if (p.program_id !== expectedProgram) mismatch("program id");
     if (p.code_bytes !== code.length / 2) mismatch("code length");
     if (opts.fee !== undefined) same(c.fee, opts.fee, "requested fee");
     await checkFrom(this, p, c, network, opts.fromIndex);

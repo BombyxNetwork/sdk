@@ -165,7 +165,7 @@ def check_call(p: dict, program: str, accounts: list, data: str, deposit: dict |
     return Checked(tx, tid, spent, total, 0, locked, change, ca, fee)
 
 
-def check_deploy(p: dict, code: str, max_fee: int | None = None) -> Checked:
+def check_deploy(p: dict, code: str, max_fee: int | None = None, salt: str | None = None) -> Checked:
     """Check that a prepared deployment contains the requested program code.
 
     Args:
@@ -173,6 +173,7 @@ def check_deploy(p: dict, code: str, max_fee: int | None = None) -> Checked:
             ``spent_hex`` outputs corresponding to the transaction's signed inputs.
         code: Expected program bytes as hexadecimal text; case is ignored.
         max_fee: Maximum calculated fee in integer atoms, or ``None`` for no cap.
+        salt: Optional expected 32-byte salt as 64 hexadecimal digits.
 
     Returns:
         Decoded transaction and accounting, with code and metadata storage
@@ -181,12 +182,17 @@ def check_deploy(p: dict, code: str, max_fee: int | None = None) -> Checked:
 
     Raises:
         BombyxError: If encoding, transaction identity, supplied spent outputs,
-            code, output locks, or accounting do not match, or the calculated fee
+            code, salt, output locks, or accounting do not match, or the calculated fee
             exceeds ``max_fee``.
         KeyError: If required preparation or transaction fields are absent."""
     tx, tid, spent, total = _open(p, "deploy")
     if tx["code"] != code.lower():
         fail("mismatch", "code does not match the intent")
+    if salt is not None:
+        if not tx.get("salt") or tx["salt"]["salt"] != salt.lower():
+            fail("mismatch", "salt does not match the intent")
+    elif tx.get("salt") is not None:
+        fail("mismatch", "unexpected salt on deployment")
     locked = deploy_deposit(len(tx["code"]) // 2)
     _, change, ca = _split(tx["outputs"], None)
     fee = _fee(total, change, locked, max_fee)

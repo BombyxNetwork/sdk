@@ -621,17 +621,26 @@ class NodeRpc:
 
         Raises:
             BombyxError: The registered IDL is invalid."""
-        from .contract import parse_idl, program_meta_id
+        from .contract import parse_idl, program_meta_id, wasm_idl_section
         meta = self.getaccount(program_meta_id(program))
-        if meta is None:
+        if meta is not None:
+            data = bytes.fromhex(meta["data_hex"])
+            if len(data) > 33:
+                try:
+                    text = data[33:].decode()
+                except UnicodeDecodeError:
+                    fail("idl", "registered IDL is not UTF-8")
+                return parse_idl(text)
+        prog = self.getaccount(program)
+        if prog is None or not prog.get("executable"):
             return None
-        data = bytes.fromhex(meta["data_hex"])
-        if len(data) <= 33:
+        sec = wasm_idl_section(bytes.fromhex(prog["data_hex"]))
+        if sec is None:
             return None
         try:
-            text = data[33:].decode()
+            text = sec.decode()
         except UnicodeDecodeError:
-            fail("idl", "registered IDL is not UTF-8")
+            fail("idl", "embedded IDL is not UTF-8")
         return parse_idl(text)
 
     def fetch_account(self, id: str, idl: Idl | None = None) -> dict | None:

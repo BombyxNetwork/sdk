@@ -1,6 +1,6 @@
 import { type Fetch, type Json, basicAuth, requestJson } from "./http.js";
 import type { Hex32, Hex48, U64 } from "./tx.js";
-import { type DecodedAccount, type Idl, decodeAccount, parseIdl, programMetaId } from "./contract.js";
+import { type DecodedAccount, type Idl, decodeAccount, parseIdl, programMetaId, wasmIdlSection } from "./contract.js";
 import { fail, fromHex } from "./bytes.js";
 
 /** Reports a JSON-RPC error returned by the node or detected in a response envelope. */
@@ -822,14 +822,27 @@ export class NodeRpc {
    */
   async programIdl(program: Hex32): Promise<Idl | null> {
     const meta = await this.getAccount(programMetaId(program));
-    if (!meta) return null;
-    const data = fromHex(meta.data_hex);
-    if (data.length <= 33) return null;
+    if (meta) {
+      const data = fromHex(meta.data_hex);
+      if (data.length > 33) {
+        let text: string;
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(33));
+        } catch {
+          return fail("idl", "registered IDL is not UTF-8");
+        }
+        return parseIdl(text);
+      }
+    }
+    const prog = await this.getAccount(program);
+    if (!prog || !prog.executable) return null;
+    const sec = wasmIdlSection(fromHex(prog.data_hex));
+    if (!sec) return null;
     let text: string;
     try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(33));
+      text = new TextDecoder("utf-8", { fatal: true }).decode(sec);
     } catch {
-      return fail("idl", "registered IDL is not UTF-8");
+      return fail("idl", "embedded IDL is not UTF-8");
     }
     return parseIdl(text);
   }

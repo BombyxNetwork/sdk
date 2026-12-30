@@ -175,6 +175,8 @@ export function checkCall(p: Prepared, intent: CallIntent): Checked {
 export interface DeployIntent {
   /** Program code, in hex. */
   code: string;
+  /** Optional 32-byte salt as 64 hex digits for deterministic program ID deployment. */
+  salt?: string;
   /** Maximum accepted transaction fee in bigint atoms; omitted means no fee cap. */
   maxFee?: bigint;
 }
@@ -184,14 +186,20 @@ export interface DeployIntent {
  * Calculates the required storage deposits from code length and allows change to at most one address.
  * The change address is reported but is not checked for wallet ownership; signatures and spent-output provenance are not verified.
  * @param p - Wallet-prepared transaction and claimed spent outputs.
- * @param intent - Expected code as hexadecimal text and optional fee cap in bigint atoms.
+ * @param intent - Expected code as hexadecimal text and optional salt and fee cap in bigint atoms.
  * @returns The decoded deployment, calculated storage deposit, change, and fee.
- * @throws BombyxError if decoding fails, the transaction or claimed ID differs, input ownership or outputs fail checks, code differs, outputs plus deposit exceed inputs, or the fee exceeds the cap.
+ * @throws BombyxError if decoding fails, the transaction or claimed ID differs, input ownership or outputs fail checks, code or salt differs, outputs plus deposit exceed inputs, or the fee exceeds the cap.
  */
 export function checkDeploy(p: Prepared, intent: DeployIntent): Checked {
   const { tx, id, spent, inputsTotal } = open(p, "deploy");
-  const code = (tx as Extract<Tx, { kind: "deploy" }>).code;
+  const deployTx = tx as Extract<Tx, { kind: "deploy" }>;
+  const code = deployTx.code;
   if (code !== intent.code.toLowerCase()) fail("mismatch", "code does not match the intent");
+  if (intent.salt !== undefined) {
+    if (!deployTx.salt || deployTx.salt.salt !== intent.salt.toLowerCase()) fail("mismatch", "salt does not match the intent");
+  } else if (deployTx.salt !== null) {
+    fail("mismatch", "unexpected salt on deployment");
+  }
   const locked = deployDeposit(code.length / 2);
   const { change, changeAddress } = split(tx.outputs, null);
   const fee = feeOf(inputsTotal, change, locked, intent.maxFee);

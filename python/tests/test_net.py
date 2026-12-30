@@ -384,7 +384,9 @@ class WalletFlow(unittest.TestCase):
         ca = b.address_to_text("dev", bytes.fromhex(ck.change_address)) if ck.change_address else None
         shown = {"id": "c1", **p, "kind": "call", "fee": amt(ck.fee), "locked": amt(ck.locked), "change": amt(ck.change),
                  "change_address": ca, "inputs_total": amt(ck.inputs_total), "program": c["program"],
-                 "accounts": c["accounts"], "data_hex": c["data"], "gas_limit": int(c["gas_limit"]),
+                 "accounts": c["accounts"], "data_hex": c["data"],
+                 "deposit": ({"account": dep["account"], "amount": amt(dep["amount"])} if dep else None),
+                 "gas_limit": int(c["gas_limit"]),
                  "gas_price": int(c["gas_price"])}
         self.m.prepare, self.m.confirm = shown, {"txid": p["txid"]}
         r = self.m.w.call_contract(c["program"], c["accounts"], c["data"], deposit=dep)
@@ -397,7 +399,10 @@ class WalletFlow(unittest.TestCase):
         self.m.s.log.clear()
         self.assertRaises(BombyxError, self.m.w.call_contract, c["program"], c["accounts"], c["data"], deposit=dep, fee_atoms=ck.fee + 1)
         self.assertFalse(self.m.confirmed())
-        for k, v in (("locked", amt(ck.locked + 1)), ("data_hex", c["data"] + "00"), ("gas_limit", 1)):
+        tamper = [("locked", amt(ck.locked + 1)), ("data_hex", c["data"] + "00"), ("gas_limit", 1), ("accounts", [])]
+        if dep:
+            tamper.append(("deposit", {"account": dep["account"], "amount": amt(dep["amount"] + 1)}))
+        for k, v in tamper:
             with self.subTest(k=k):
                 self.m.s.log.clear()
                 self.m.prepare = {**shown, k: v}

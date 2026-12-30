@@ -12,7 +12,7 @@ from ._bytes import ATOMS_PER_BOMX, MAX_AMOUNT, fail, parse_dec
 from ._http import JsonApi
 from .address import address_to_text, chain_id, network_of, parse_address
 from .auth import AuthFile, parse_auth_file
-from .contract import program_id
+from .contract import program_id, salted_program_id
 from .verify import Checked, check_call, check_deploy, check_payment
 
 
@@ -593,16 +593,26 @@ class Wallet(JsonApi):
         if (p.get("kind") != "call" or p.get("program") != call["program"] or p.get("data_hex") != call["data"]
                 or p.get("gas_limit") != int(call["gas_limit"]) or p.get("gas_price") != int(call["gas_price"])):
             fail("mismatch", "wallet shows a different call")
+        if p.get("accounts") != [{"id": a["id"], "writable": a["writable"]} for a in call["accounts"]]:
+            fail("mismatch", "wallet shows different call accounts")
+        p_dep, c_dep = p.get("deposit"), call["deposit"]
+        if (p_dep is None) != (c_dep is None):
+            fail("mismatch", "wallet shows a different deposit")
+        if p_dep is not None and c_dep is not None:
+            if p_dep.get("account") != c_dep["account"]:
+                fail("mismatch", "wallet shows a different deposit account")
+            _shown(p_dep, "amount", int(c_dep["amount"]))
         _shown(p, "locked", c.locked)
         self._common(p, c, net)
         self._check_from(p, c, net, from_index)
         return self._finish(p, c, approve, self.call_confirm)
 
     def deploy(self, code_hex: str, fee_atoms: int | None = None, max_fee: int | None = None,
-               approve: Callable[[dict, Checked], bool] | None = None, from_index: int | None = None) -> SentTx:
+               approve: Callable[[dict, Checked], bool] | None = None, from_index: int | None = None,
+               salt: str | None = None) -> SentTx:
         """Check and confirm deployment of contract code.
 
-        The expected program ID is program_id(txid, 0). When fee_atoms is given, the verified fee must equal it; max_fee bounds the fee otherwise. Exceptions from approve propagate.
+        The expected program ID is program_id(txid, 0), or salted_program_id when salt is set. When fee_atoms is given, the verified fee must equal it; max_fee bounds the fee otherwise. Exceptions from approve propagate.
 
         Args:
             code_hex: Contract bytecode as hexadecimal text.
@@ -610,6 +620,7 @@ class Wallet(JsonApi):
             max_fee: Optional maximum accepted total integer fee in atoms.
             approve: Optional callback (prepared, checked) -> bool; false declines confirmation.
             from_index: Optional wallet address index in 0..2^32-1; checks inputs, change, and refund use that address.
+            salt: Optional 32-byte salt as 64 hex digits for deterministic deployment.
 
         Returns:
             A SentTx after checking the code, deposit, program ID, and wallet summary.
@@ -621,16 +632,21 @@ class Wallet(JsonApi):
             BombyxError: The index is invalid, transaction or preview checks fail, the fee differs from fee_atoms or exceeds max_fee, or approval is declined.
             KeyError: A required wallet response field is missing."""
         _, net = self.network()
-        req = {"code_hex": code_hex}
+        req: dict = {"code_hex": code_hex}
+        if salt is not None:
+            req["salt"] = salt.lower()
         if fee_atoms is not None:
             req["fee_atoms"] = str(fee_atoms)
         if from_index is not None:
             req["from_index"] = _index(from_index)
         p = self.deploy_prepare(req)
-        c = check_deploy(p, code_hex, max_fee)
+        c = check_deploy(p, code_hex, max_fee, salt=salt)
         if fee_atoms is not None and c.fee != fee_atoms:
             fail("mismatch", f"fee {c.fee} differs from the requested {fee_atoms}")
-        if (p.get("kind") != "deploy" or p.get("program_id") != program_id(c.txid, 0)
+        tx_salt = c.tx.get("salt")
+        expected_prog = (salted_program_id(tx_salt["authority"], tx_salt["salt"], bytes.fromhex(c.tx["code"]))
+                         if tx_salt else program_id(c.txid, 0))
+        if (p.get("kind") != "deploy" or p.get("program_id") != expected_prog
                 or p.get("code_bytes") != len(c.tx["code"]) // 2):
             fail("mismatch", "wallet shows a different deployment")
         _shown(p, "locked", c.locked)

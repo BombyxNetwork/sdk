@@ -84,6 +84,29 @@ class IdlType:
         return None if self.t == "bytes" else self.n if self.t == "array" else _FIXED[self.t]
 
 
+BUILTIN_ERRORS: dict[int, str] = {
+    1: "BAD_INSTRUCTION",
+    2: "MISSING_SIGNER",
+    3: "WRONG_ACCOUNT",
+    4: "ALREADY_INITIALIZED",
+    5: "INSUFFICIENT",
+    6: "OVERFLOW",
+    7: "NOT_WRITABLE",
+    8: "BAD_TIMING",
+    9: "BAD_ARGUMENT",
+    10: "BUFFER_FULL",
+}
+
+
+def error_name(idl: Idl | None, code: int) -> str | None:
+    """Look up a contract custom or built-in SDK error name by numeric code."""
+    if idl is not None:
+        found = next((e["name"] for e in idl.errors if e["code"] == code), None)
+        if found is not None:
+            return found
+    return BUILTIN_ERRORS.get(code)
+
+
 @dataclass
 class Idl:
     """Hold a contract interface description without validating constructor inputs.
@@ -114,14 +137,14 @@ class Idl:
     accounts: list = field(default_factory=list)
 
     def error_name(self, code: int) -> str | None:
-        """Find the first named program error with the given code.
+        """Find the first named program or built-in SDK error with the given code.
 
         Args:
             code: Integer program error code to look up.
 
         Returns:
             The matching error name, or ``None`` when the code is absent."""
-        return next((e["name"] for e in self.errors if e["code"] == code), None)
+        return error_name(self, code)
 
 
 def _type(s) -> IdlType:
@@ -447,6 +470,62 @@ def decode_event(idl: Idl, log: bytes) -> dict | None:
         else:
             out.append([n, b.hex()])
     return {"name": ev["name"], "fields": out}
+
+
+def wasm_idl_section(wasm: bytes) -> bytes | None:
+    """Extract the ``bombyx.idl`` custom section bytes from a WebAssembly module."""
+    if len(wasm) < 8 or wasm[:4] != b"\x00asm":
+        return None
+    p = 8
+
+    def uleb() -> int | None:
+        nonlocal p
+        val, shift = 0, 0
+        while p < len(wasm):
+            b = wasm[p]
+            p += 1
+            val |= (b & 0x7F) << shift
+            if (b & 0x80) == 0:
+                return val
+            shift += 7
+            if shift > 35:
+                return None
+        return None
+
+    while p < len(wasm):
+        sec_id = wasm[p]
+        p += 1
+        size = uleb()
+        if size is None or p + size > len(wasm):
+            return None
+        end = p + size
+        if sec_id == 0:
+            name_len = uleb()
+            if name_len is None or p + name_len > end:
+                return None
+            try:
+                if wasm[p:p + name_len].decode("utf-8") == "bombyx.idl":
+                    return wasm[p + name_len:end]
+            except UnicodeDecodeError:
+                pass
+        p = end
+    return None
+
+
+def decode_receipt_events(logs_hex: list[str], log_programs: list[str], idls: dict[str, Idl]) -> list[dict]:
+    """Decode receipt or simulation logs across multiple programs (including CPI callees)."""
+    out = []
+    for i, h in enumerate(logs_hex):
+        program = log_programs[i] if i < len(log_programs) else ""
+        idl = idls.get(program)
+        event = None
+        if idl is not None:
+            try:
+                event = decode_event(idl, bytes.fromhex(h))
+            except ValueError:
+                pass
+        out.append({"program": program, "hex": h, "event": event})
+    return out
 
 
 def loader_id() -> str:

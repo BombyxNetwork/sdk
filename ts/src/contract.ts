@@ -216,6 +216,9 @@ export function parseIdl(json: string): Idl {
   } catch (e) {
     return fail("idl", `IDL JSON: ${(e as Error).message}`);
   }
+  for (const tok of json.matchAll(/"(?:\\[\s\S]|[^"\\])*"|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g)) {
+    if (tok[1] !== undefined && !/^(0|[1-9][0-9]*)$/.test(tok[1])) fail("idl", "IDL numbers must be unsigned decimal integers");
+  }
   const format = v !== null && typeof v === "object" ? (v as Record<string, unknown>).bombyx_idl : undefined;
   if (format !== 1 && format !== 2) fail("idl", `unsupported IDL format version ${JSON.stringify(format)}`);
   const m = obj(v, ["bombyx_idl", "name", "version", "instructions", ...(format === 2 ? ["accounts"] : []), "events", "errors"], "idl");
@@ -450,13 +453,91 @@ export function decodeAccount(idl: Idl, data: Uint8Array): DecodedAccount | null
   return { name: st.name, fields: out };
 }
 
+/** Built-in contract SDK error codes (`1..=10`). */
+export const BUILTIN_ERRORS: Readonly<Record<number, string>> = {
+  1: "BAD_INSTRUCTION",
+  2: "MISSING_SIGNER",
+  3: "WRONG_ACCOUNT",
+  4: "ALREADY_INITIALIZED",
+  5: "INSUFFICIENT",
+  6: "OVERFLOW",
+  7: "NOT_WRITABLE",
+  8: "BAD_TIMING",
+  9: "BAD_ARGUMENT",
+  10: "BUFFER_FULL",
+};
+
 /**
- * Looks up a contract custom error name by its numeric code.
- * @param idl - Parsed interface containing error definitions.
- * @param code - Custom error code returned by the contract.
+ * Looks up a contract custom or built-in SDK error name by its numeric code.
+ * @param idl - Parsed interface containing error definitions (or null for built-in codes only).
+ * @param code - Error code returned by the contract.
  * @returns The declared name, or null when the code is unknown.
  */
-export const errorName = (idl: Idl, code: number): string | null => idl.errors.find((e) => e.code === code)?.name ?? null;
+export const errorName = (idl: Idl | null, code: number): string | null =>
+  idl?.errors.find((e) => e.code === code)?.name ?? BUILTIN_ERRORS[code] ?? null;
+
+/**
+ * Extracts the `bombyx.idl` custom section bytes from a WebAssembly module, or null if absent.
+ * @param wasm - Raw WebAssembly module bytes.
+ */
+export function wasmIdlSection(wasm: Uint8Array): Uint8Array | null {
+  if (wasm.length < 8 || wasm[0] !== 0x00 || wasm[1] !== 0x61 || wasm[2] !== 0x73 || wasm[3] !== 0x6d) return null;
+  let p = 8;
+  const uleb = (): number | null => {
+    let val = 0, shift = 0;
+    while (p < wasm.length) {
+      const b = wasm[p++]!;
+      val += (b & 0x7f) * (2 ** shift);
+      if ((b & 0x80) === 0) return val;
+      shift += 7;
+      if (shift > 35) return null;
+    }
+    return null;
+  };
+  const dec = new TextDecoder("utf-8", { fatal: true });
+  while (p < wasm.length) {
+    const id = wasm[p++]!;
+    const size = uleb();
+    if (size === null || p + size > wasm.length) return null;
+    const end = p + size;
+    if (id === 0) {
+      const nameLen = uleb();
+      if (nameLen === null || p + nameLen > end) return null;
+      try {
+        if (dec.decode(wasm.subarray(p, p + nameLen)) === "bombyx.idl") {
+          return wasm.subarray(p + nameLen, end);
+        }
+      } catch {}
+    }
+    p = end;
+  }
+  return null;
+}
+
+/**
+ * Decodes receipt or simulation logs across multiple programs (including CPI callees).
+ * @param logsHex - Raw log entries encoded as lowercase hexadecimal.
+ * @param logPrograms - Emitting program ID for each log entry, matching `logsHex` by index.
+ * @param idls - Map or record of program ID -> parsed Idl.
+ * @returns Ordered entries containing `program`, `hex`, and optional decoded `event`.
+ */
+export function decodeReceiptEvents(
+  logsHex: readonly string[],
+  logPrograms: readonly Hex32[],
+  idls: ReadonlyMap<string, Idl> | Readonly<Record<string, Idl>>,
+): Array<{ program: Hex32; hex: string; event: DecodedEvent | null }> {
+  const get = (p: string): Idl | undefined =>
+    idls instanceof Map ? idls.get(p) : (idls as Readonly<Record<string, Idl>>)[p];
+  return logsHex.map((h, i) => {
+    const program = (logPrograms[i] ?? "") as Hex32;
+    const idl = get(program);
+    let event: DecodedEvent | null = null;
+    if (idl) {
+      try { event = decodeEvent(idl, fromHex(h)); } catch {}
+    }
+    return { program, hex: h, event };
+  });
+}
 
 /**
  * Derives the built-in contract loader ID.

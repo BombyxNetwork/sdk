@@ -13,9 +13,9 @@ from .address import (HRP, NETWORK_NAME, NETWORKS, POLICY_LEN, SIG_LEN, address_
 from .auth import (AUTH_KINDS, AuthFile, auth_message, auth_signer, decode_auth, decode_terms, encode_auth,
                    encode_terms, order_id, parse_auth_file)
 from .codec import AUTH, LOCK, OUTPUT, PREV, TERMS, TX, decode, encode
-from .contract import (Idl, IdlType, decode_account, decode_event, decode_seeds, deploy_deposit, encode_instruction, encode_seeds,
-                       loader_id, min_balance, parse_idl, pda, program_id, program_meta_id,
-                       salted_program_id, system_program_id, SYSTEM_PROGRAMS)
+from .contract import (BUILTIN_ERRORS, Idl, IdlType, decode_account, decode_event, decode_receipt_events, decode_seeds,
+                       deploy_deposit, encode_instruction, encode_seeds, error_name, loader_id, min_balance, parse_idl, pda,
+                       program_id, program_meta_id, salted_program_id, system_program_id, wasm_idl_section, SYSTEM_PROGRAMS)
 from .tx import (decode_output, decode_tx, encode_output, encode_stripped, encode_tx, sighash, signed_inputs, txid,
                  wtxid)
 from .verify import Checked, check_call, check_deploy, check_payment
@@ -36,9 +36,9 @@ __all__ = [
     "AUTH_KINDS", "AuthFile", "auth_message", "auth_signer", "decode_auth", "decode_terms", "encode_auth",
     "encode_terms", "order_id", "parse_auth_file",
     "AUTH", "LOCK", "OUTPUT", "PREV", "TERMS", "TX", "decode", "encode",
-    "Idl", "IdlType", "decode_account", "decode_event", "decode_seeds", "deploy_deposit",
-    "encode_instruction", "encode_seeds", "loader_id", "min_balance", "parse_idl", "pda", "program_id",
-    "program_meta_id", "salted_program_id", "system_program_id", "SYSTEM_PROGRAMS",
+    "BUILTIN_ERRORS", "Idl", "IdlType", "decode_account", "decode_event", "decode_receipt_events", "decode_seeds",
+    "deploy_deposit", "encode_instruction", "encode_seeds", "error_name", "loader_id", "min_balance", "parse_idl",
+    "pda", "program_id", "program_meta_id", "salted_program_id", "system_program_id", "wasm_idl_section", "SYSTEM_PROGRAMS",
     "decode_output", "decode_tx", "encode_output", "encode_stripped", "encode_tx", "sighash",
     "signed_inputs", "txid", "wtxid",
     "Checked", "check_call", "check_deploy", "check_payment",
