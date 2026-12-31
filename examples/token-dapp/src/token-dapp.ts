@@ -133,12 +133,12 @@ async function main() {
     { name: "text:Silk Token", symbol: `text:${tag}`, uri: "text:https://example.invalid/silk.json" },
     { deposit: { index: 1, len: 310 } });
 
-  await alice.call(program, "init_account", [[mint, false], [acctA, true]], { owner: A }, { deposit: { index: 1, len: 73 } });
-  await alice.call(program, "init_account", [[mint, false], [acctB, true]], { owner: B }, { deposit: { index: 1, len: 73 } });
+  await alice.call(program, "init_account", [[mint, false], [acctA, true]], { owner: A }, { deposit: { index: 1, len: 77 } });
+  await alice.call(program, "init_account", [[mint, false], [acctB, true]], { owner: B }, { deposit: { index: 1, len: 77 } });
 
   await alice.call(program, "mint_to", [[mint, true], [acctA, true]], { amount: 1_000_000n });
   await alice.call(program, "transfer", [[acctA, true], [acctB, true]], { amount: 250_000n });
-  await alice.call(program, "approve", [[acctA, false], [allowance, true]], { spender: B, expected: 0n, amount: 100_000n },
+  await alice.call(program, "approve", [[acctA, true], [allowance, true]], { spender: B, expected: 0n, amount: 100_000n },
     { deposit: { index: 1, len: 105 } });
 
   await bob.call(program, "transfer_from", [[allowance, true], [acctA, true], [acctB, true]], { amount: 60_000n });
@@ -165,7 +165,7 @@ async function main() {
   ok("allowance left", al.amount, 100_000n - 60_000n);
   ok("mint deposit", await balanceOf(mint), minBalance(42));
   ok("metadata deposit", await balanceOf(meta), minBalance(310));
-  ok("holding deposits", (await balanceOf(acctA)) + (await balanceOf(acctB)), 2n * minBalance(73));
+  ok("holding deposits", (await balanceOf(acctA)) + (await balanceOf(acctB)), 2n * minBalance(77));
   ok("allowance deposit", await balanceOf(allowance), minBalance(105));
   ok("alice BOMX on chain", await alice.onChain(), alice.start - alice.spent);
   ok("bob BOMX on chain", await bob.onChain(), bob.start - bob.spent);
