@@ -68,10 +68,13 @@ def decode_terms(b: bytes) -> dict:
 
 _KINDS = {
     "receipt": (None, [("seq", "u64"), ("cumulative", "amt")]),
+    "checkpoint": (b"P", [("seq", "u64"), ("cumulative", "amt")]),
+    "challenge": (b"H", [("seq", "u64"), ("cumulative", "amt")]),
     "batch": (b"B", [("seq", "u64"), ("cumulative", "amt"), ("price", "amt"), ("deliver_by", "u64"), ("input", "hash")]),
     "close": (b"C", [("cumulative", "amt")]),
     "start": (b"S", [("party", "party")]),
     "avail": (b"A", [("seq", "u64"), ("result", "hash")]),
+    "deliver": (b"L", [("seq", "u64"), ("cumulative", "amt"), ("price", "amt"), ("deliver_by", "u64"), ("input", "hash"), ("result", "hash")]),
     "dispute": (b"D", [("seq", "u64")]),
     "ruling": (b"R", [("seq", "u64"), ("for_provider", "flag"), ("penalty", "amt")]),
 }
@@ -113,6 +116,12 @@ def auth_message(chain: bytes, order: str, kind: str, fields: dict) -> bytes:
     if kind not in _KINDS:
         fail("format", f"unknown authorization kind {kind!r}")
     tag, spec = _KINDS[kind]
+    if kind == "start" and isinstance(fields, dict) and ("seq" in fields or "cumulative" in fields):
+        if fields.get("party") != "provider":
+            fail("format", "start receipt fields are only valid for provider")
+        spec = [("party", "party"), ("seq", "u64"), ("cumulative", "amt")]
+    elif kind == "deliver" and isinstance(fields, dict) and ("receipt_seq" in fields or "receipt_cumulative" in fields):
+        spec = [("seq", "u64"), ("cumulative", "amt"), ("price", "amt"), ("deliver_by", "u64"), ("input", "hash"), ("result", "hash"), ("receipt_seq", "u64"), ("receipt_cumulative", "amt")]
     names = [n for n, _ in spec]
     if not isinstance(fields, dict) or set(fields) != set(names):
         fail("format", f"{kind} fields: expected {','.join(names)}")

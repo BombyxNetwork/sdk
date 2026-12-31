@@ -58,14 +58,14 @@ _RECEIPT = _s(("seq", "u64"), ("cumulative", "amt"), ("auth", AUTH))
 _BATCH = _s(("seq", "u64"), ("cumulative", "amt"), ("price", "amt"), ("deliver_by", "u64"),
             ("input_commitment", "hash"), ("auth", AUTH))
 _ACTION = _u("type",
-             ("checkpoint", 0, [("receipt", _RECEIPT)]),
+             ("checkpoint", 0, [("receipt", _RECEIPT), ("provider", AUTH)]),
              ("coop_close", 1, [("cumulative", "amt"), ("customer", AUTH), ("provider", AUTH)]),
              ("start_close", 2, [("initiator", ("enum", ("customer", "provider"))), ("auth", AUTH),
                                  ("receipt", _opt(_RECEIPT)), ("anchor", "u64")]),
-             ("challenge", 3, [("receipt", _RECEIPT)]),
+             ("challenge", 3, [("receipt", _RECEIPT), ("provider", AUTH)]),
              ("finalize", 4, []),
              ("deliver", 5, [("batch", _BATCH), ("result_commitment", "hash"), ("gateway", AUTH),
-                             ("receipt", _opt(_RECEIPT)), ("anchor", "u64")]),
+                             ("provider", AUTH), ("receipt", _opt(_RECEIPT)), ("anchor", "u64")]),
              ("dispute", 6, [("auth", AUTH), ("anchor", "u64")]),
              ("ruling", 7, [("for_provider", "bool"), ("penalty", "amt"), ("auth", AUTH)]),
              ("expire", 8, []))

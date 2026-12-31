@@ -181,7 +181,9 @@ export type Action =
   /** AI service order action discriminator. */
   type: "checkpoint";
   /** Customer receipt used by this action; null where the action permits no receipt. */
-  receipt: Receipt }
+  receipt: Receipt;
+  /** Provider authorization over the receipt sequence and cumulative amount. */
+  provider: Auth }
   | {
   /** AI service order action discriminator. */
   type: "coop_close";
@@ -206,7 +208,9 @@ export type Action =
   /** AI service order action discriminator. */
   type: "challenge";
   /** Customer receipt used by this action; null where the action permits no receipt. */
-  receipt: Receipt }
+  receipt: Receipt;
+  /** Provider authorization over the receipt sequence and cumulative amount. */
+  provider: Auth }
   | {
   /** AI service order action discriminator. */
   type: "finalize" }
@@ -234,6 +238,8 @@ export type Action =
   result_commitment: Hex48;
   /** Gateway authorization over the sequence and result commitment. */
   gateway: Auth;
+  /** Provider authorization over the delivery and optional attached receipt. */
+  provider: Auth;
   /** Customer receipt used by this action; null where the action permits no receipt. */
   receipt: Receipt | null;
   /** Anchor block height as an unsigned decimal string. */

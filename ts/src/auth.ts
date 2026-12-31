@@ -30,17 +30,20 @@ export const encodeTerms = (t: Terms): Uint8Array => encode(TERMS, t, "terms");
 export const decodeTerms = (b: Uint8Array): Terms => decode(TERMS, b, "terms") as unknown as Terms;
 
 /**
- * Identifies a receipt, batch preauthorization, close, start-close, gateway availability, dispute, or arbitrator ruling authorization.
+ * Identifies a receipt, checkpoint, challenge, batch preauthorization, close, start-close, gateway availability, dispute, or arbitrator ruling authorization.
  */
-export type AuthKind = "receipt" | "batch" | "close" | "start" | "avail" | "dispute" | "ruling";
+export type AuthKind = "receipt" | "checkpoint" | "challenge" | "batch" | "close" | "start" | "avail" | "deliver" | "dispute" | "ruling";
 type FieldType = "u64" | "amt" | "hash" | "flag" | "party";
 
 const KINDS: Record<AuthKind, readonly [string | null, readonly (readonly [string, FieldType])[]]> = {
   receipt: [null, [["seq", "u64"], ["cumulative", "amt"]]],
+  checkpoint: ["P", [["seq", "u64"], ["cumulative", "amt"]]],
+  challenge: ["H", [["seq", "u64"], ["cumulative", "amt"]]],
   batch: ["B", [["seq", "u64"], ["cumulative", "amt"], ["price", "amt"], ["deliver_by", "u64"], ["input", "hash"]]],
   close: ["C", [["cumulative", "amt"]]],
   start: ["S", [["party", "party"]]],
   avail: ["A", [["seq", "u64"], ["result", "hash"]]],
+  deliver: ["L", [["seq", "u64"], ["cumulative", "amt"], ["price", "amt"], ["deliver_by", "u64"], ["input", "hash"], ["result", "hash"]]],
   dispute: ["D", [["seq", "u64"]]],
   ruling: ["R", [["seq", "u64"], ["for_provider", "flag"], ["penalty", "amt"]]],
 };
@@ -82,7 +85,14 @@ export type AuthFields = Record<string, string>;
 export function authMessage(chainId: Uint8Array, order: Hex48, kind: AuthKind, fields: AuthFields): Uint8Array {
   const def = KINDS[kind];
   if (!def) return fail("format", `unknown authorization kind ${JSON.stringify(kind)}`);
-  const [tag, spec] = def;
+  const [tag, baseSpec] = def;
+  let spec = baseSpec;
+  if (kind === "start" && (Object.hasOwn(fields, "seq") || Object.hasOwn(fields, "cumulative"))) {
+    if (fields.party !== "provider") fail("format", "start receipt fields are only valid for provider");
+    spec = [["party", "party"], ["seq", "u64"], ["cumulative", "amt"]];
+  } else if (kind === "deliver" && (Object.hasOwn(fields, "receipt_seq") || Object.hasOwn(fields, "receipt_cumulative"))) {
+    spec = [["seq", "u64"], ["cumulative", "amt"], ["price", "amt"], ["deliver_by", "u64"], ["input", "hash"], ["result", "hash"], ["receipt_seq", "u64"], ["receipt_cumulative", "amt"]];
+  }
   const names = spec.map(([n]) => n);
   if (Object.keys(fields).length !== names.length || !names.every((n) => Object.hasOwn(fields, n)))
     fail("format", `${kind} fields: expected ${names.join(",")}`);
