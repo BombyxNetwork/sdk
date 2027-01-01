@@ -574,6 +574,7 @@ export class Wallet {
     preview: AuthPreview;
     /** Preparation lifetime remaining, in seconds. */
     expires_in_secs: number }> {
+    if (!/^[0-9a-f]{96}$/.test(order)) fail("format", "order must be 96 lowercase hex");
     const b: { [k: string]: Json } = { kind: r.kind };
     if ("seq" in r) b.seq = u53(r.seq, "seq");
     if ("cumulative" in r) b.cumulative = r.cumulative.toString();
@@ -597,6 +598,7 @@ export class Wallet {
     auth: string;
     /** Wallet authorization preview. */
     preview: AuthPreview }> {
+    if (!/^[0-9a-f]{96}$/.test(order)) fail("format", "order must be 96 lowercase hex");
     return this.req("POST", `/api/order/${order}/authorize/confirm`, { id });
   }
 

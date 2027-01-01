@@ -447,6 +447,12 @@ export type BlockRef = number | Hex48;
   logs_hex: string[];
   /** Program IDs identifying the source of each corresponding log. */
    log_programs: Hex32[];
+  /** Contract-initiated native BOMX withdrawal outputs (excluding unused gas refund). */
+   withdrawals?: {
+  /** Amount as a decimal string in atoms; 1 BOMX = 100 000 000 atoms. */
+   amount: U64;
+  /** Full output encoding as hexadecimal text. */
+   txout_hex: string }[];
   /** Outputs the simulation would create, with amounts in decimal-string atoms. */
    appended: {
   /** Amount as a decimal string in atoms; 1 BOMX = 100 000 000 atoms. */
