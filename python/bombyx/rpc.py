@@ -610,6 +610,74 @@ class NodeRpc:
             ValueError: The response is not valid JSON."""
         return self.call("getaccount", _p(id=id))
 
+    def getmultipleaccounts(self, ids: list[str]) -> list[dict | None]:
+        """Batch-fetch up to 100 contract accounts from a single MVCC snapshot.
+
+        Args:
+            ids: List of 1..=100 account IDs as 64 hexadecimal digits.
+
+        Returns:
+            List aligned with ``ids`` where absent accounts are None."""
+        return self.call("getmultipleaccounts", _p(ids=ids))
+
+    def getprogramaccounts(
+        self,
+        program: str,
+        prefix_hex: str | None = None,
+        data_size: int | None = None,
+        after: str | None = None,
+        limit: int | None = None,
+    ) -> dict:
+        """Scan accounts owned by ``program`` with optional filters and cursor pagination.
+
+        Args:
+            program: Owning program ID as 64 hexadecimal digits.
+            prefix_hex: Optional hex data prefix filter (up to 64 bytes).
+            data_size: Optional exact account data byte length filter.
+            after: Optional exclusive 64-hex account ID pagination cursor.
+            limit: Optional page size (1..=100).
+
+        Returns:
+            Dictionary with ``accounts``, ``next``, and ``truncated``."""
+        return self.call(
+            "getprogramaccounts",
+            _p(program=program, prefix_hex=prefix_hex, data_size=data_size, after=after, limit=limit),
+        )
+
+    def getlogs(
+        self,
+        program: str,
+        from_height: int | None = None,
+        to_height: int | None = None,
+        topic: str | None = None,
+        limit: int | None = None,
+    ) -> dict:
+        """Query contract logs emitted by ``program`` over a bounded ledger height range.
+
+        Args:
+            program: Program ID as 64 hexadecimal digits.
+            from_height: Optional inclusive start height.
+            to_height: Optional inclusive end height.
+            topic: Optional 1..=8 ASCII event topic name filter.
+            limit: Optional max logs returned (1..=200).
+
+        Returns:
+            Dictionary with ``from_height``, ``to_height``, ``logs``, and ``truncated``."""
+        return self.call(
+            "getlogs",
+            _p(program=program, from_height=from_height, to_height=to_height, topic=topic, limit=limit),
+        )
+
+    def getrecentpriorityfees(self, accounts: list[str] | None = None) -> dict:
+        """Fetch recent P50/P90 byte-fee and contract gas-price statistics.
+
+        Args:
+            accounts: Optional list of up to 16 program or writable account IDs.
+
+        Returns:
+            Dictionary with fee percentiles, mempool stats, and per-block ``samples``."""
+        return self.call("getrecentpriorityfees", _p(accounts=accounts))
+
     def program_idl(self, program: str) -> Idl | None:
         """Fetch the IDL registered for a program.
 
@@ -1055,7 +1123,7 @@ class RpcSocket:
         """Subscribe to node notifications on this connection.
 
         Args:
-            topic: newtip, newtx, or addr:<address>.
+            topic: newtip, newtx, addr:<address>, logs:<program_id>, or account:<account_id>.
 
         Returns:
             A Subscription sharing this connection; closing it leaves the connection open.
@@ -1066,6 +1134,14 @@ class RpcSocket:
             OSError: The connection fails or times out.
             ValueError: The response is not valid JSON."""
         return Subscription(self, str(self.call("subscribe", {"topic": topic})), topic)
+
+    def subscribe_logs(self, program: str) -> "Subscription":
+        """Subscribe to contract logs emitted by ``program`` (64-hex ID)."""
+        return self.subscribe(f"logs:{program}")
+
+    def subscribe_account(self, id: str) -> "Subscription":
+        """Subscribe to state changes for contract account ``id`` (64-hex ID)."""
+        return self.subscribe(f"account:{id}")
 
     def unsubscribe(self, subscription: str) -> bool:
         """Discard queued events and request cancellation of a subscription.

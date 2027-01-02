@@ -51,6 +51,18 @@ test("rpc: envelope, basic auth, typed methods, errors", async () => {
     assert.deepEqual(((await rpc.getAddressTxs("dbx1x", { limit: 10 })) as unknown as { params: unknown }).params, { address: "dbx1x", limit: 10 });
     assert.deepEqual(((await rpc.getUtxos("dbx1x")) as unknown as { params: unknown }).params, ["dbx1x"]);
     assert.deepEqual(((await rpc.getUtxos("dbx1x", { timed: true })) as unknown as { params: unknown }).params, ["dbx1x", true]);
+    const id32 = "aa".repeat(32);
+    assert.deepEqual(((await rpc.getMultipleAccounts([id32])) as unknown as { params: unknown }).params, [[id32]]);
+    assert.deepEqual(
+      ((await rpc.getProgramAccounts(id32, { prefix_hex: "50", data_size: 64, limit: 25 })) as unknown as { params: unknown }).params,
+      { program: id32, prefix_hex: "50", data_size: 64, limit: 25 },
+    );
+    assert.deepEqual(
+      ((await rpc.getLogs(id32, { from_height: 1, to_height: 20, topic: "swap", limit: 50 })) as unknown as { params: unknown }).params,
+      { program: id32, from_height: 1, to_height: 20, topic: "swap", limit: 50 },
+    );
+    assert.deepEqual(((await rpc.getRecentPriorityFees()) as unknown as { params: unknown }).params, []);
+    assert.deepEqual(((await rpc.getRecentPriorityFees([id32])) as unknown as { params: unknown }).params, [[id32]]);
 
     await assert.rejects(rpc.sendRawTx("00"), (e: unknown) => e instanceof RpcError && e.code === -32001 && e.data === "fee too low");
     await assert.rejects(rpc.call("nobody"), (e: unknown) => e instanceof HttpError && e.status === 401);
@@ -118,6 +130,8 @@ test("rpc: websocket subscriptions", async () => {
         c.send({ jsonrpc: "2.0", id: r.id, result: id });
         if (r.params[0] === "newtip") c.send({ jsonrpc: "2.0", method: "subscription", params: { subscription: id, result: { id: "bb", height: 2, disconnected: 1 } } });
         if (String(r.params[0]).startsWith("addr:")) c.send({ jsonrpc: "2.0", method: "subscription", params: { subscription: id, result: { txid: "cc", height: 3 } } });
+        if (String(r.params[0]).startsWith("logs:")) c.send({ jsonrpc: "2.0", method: "subscription", params: { subscription: id, result: { height: 4, block: "dd", tx: 0, txid: "ee", program: "aa".repeat(32), data_hex: "01" } } });
+        if (String(r.params[0]).startsWith("account:")) c.send({ jsonrpc: "2.0", method: "subscription", params: { subscription: id, result: { id: "aa".repeat(32), height: 4, account: null } } });
       } else if (r.method === "unsubscribe") {
         unsubscribed.push(String(r.params[0]));
         c.send({ jsonrpc: "2.0", id: r.id, result: true });
@@ -153,6 +167,12 @@ test("rpc: websocket subscriptions", async () => {
     await ws.close();
 
     const ws2 = await rpc.socket();
+    const logSub = await ws2.subscribeLogs("aa".repeat(32));
+    const logFirst = await logSub[Symbol.asyncIterator]().next();
+    assert.equal(logFirst.value?.height, 4);
+    const accSub = await ws2.subscribeAccount("aa".repeat(32));
+    const accFirst = await accSub[Symbol.asyncIterator]().next();
+    assert.equal(accFirst.value?.height, 4);
     const s2 = await ws2.subscribeTxs();
     const it = s2[Symbol.asyncIterator]();
     const pending = it.next();

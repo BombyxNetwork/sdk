@@ -118,6 +118,18 @@ class Rpc(unittest.TestCase):
         self.assertEqual(hd["Authorization"], "Basic " + base64.b64encode(b"u:p").decode())
         req = json.loads(body)
         self.assertEqual((req["jsonrpc"], req["method"], type(req["id"])), ("2.0", "getaddresstxs", int))
+        id32 = "aa" * 32
+        self.assertEqual(self.rpc.getmultipleaccounts([id32]), {"echo": {"ids": [id32]}})
+        self.assertEqual(
+            self.rpc.getprogramaccounts(id32, prefix_hex="50", data_size=64, limit=25),
+            {"echo": {"program": id32, "prefix_hex": "50", "data_size": 64, "limit": 25}},
+        )
+        self.assertEqual(
+            self.rpc.getlogs(id32, from_height=1, to_height=20, topic="swap", limit=50),
+            {"echo": {"program": id32, "from_height": 1, "to_height": 20, "topic": "swap", "limit": 50}},
+        )
+        self.assertEqual(self.rpc.getrecentpriorityfees(), {"echo": {}})
+        self.assertEqual(self.rpc.getrecentpriorityfees([id32]), {"echo": {"accounts": [id32]}})
         self.rpc.getinfo()
         self.assertNotIn("params", json.loads(self.s.log[-1][3]))
         self.assertEqual(self.rpc.validateaddress("x"), {"echo": {"str": "x"}})

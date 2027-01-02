@@ -371,6 +371,82 @@ export type BlockRef = number | Hex48;
  export type AccountInfo = AccountState & {
 /** Identifier of this entity. */
  id: Hex32 };
+/** Paginated result from `getprogramaccounts`. */
+ export interface ProgramAccountsResult {
+/** Matching accounts owned by the queried program. */
+ accounts: AccountInfo[];
+/** Cursor account ID to pass as `after` for the next page, or null when complete. */
+ next: Hex32 | null;
+/** Whether scanning stopped early at the node's scan or response-size cap. */
+ truncated: boolean }
+/** Contract log entry returned by `getlogs` or `logs:<program_id>` subscriptions. */
+ export interface LogEntry {
+/** Ledger height of the block that emitted the log. */
+ height: number;
+/** Block ID as 96 hexadecimal digits. */
+ block: Hex48;
+/** Zero-based transaction index within the block. */
+ tx: number;
+/** Transaction ID as 96 hexadecimal digits, or null if unavailable. */
+ txid: Hex48 | null;
+/** Program ID that emitted the log. */
+ program: Hex32;
+/** Raw log bytes encoded as hexadecimal text. */
+ data_hex: string }
+/** Result from `getlogs`. */
+ export interface LogsResult {
+/** Inclusive starting ledger height scanned. */
+ from_height: number;
+/** Inclusive ending ledger height scanned. */
+ to_height: number;
+/** Matching contract log entries. */
+ logs: LogEntry[];
+/** Whether the result stopped at `limit` or the response byte cap. */
+ truncated: boolean }
+/** Per-block priority-fee sample returned by `getrecentpriorityfees`. */
+ export interface PriorityFeeSample {
+/** Ledger height of the sampled block. */
+ height: number;
+/** Number of transactions (or matching calls when filtered by accounts) in this block. */
+ txs: number;
+/** Minimum byte-fee rate in atoms per byte. */
+ min_byte_fee: number;
+/** Median byte-fee rate in atoms per byte. */
+ p50_byte_fee: number;
+/** Maximum byte-fee rate in atoms per byte. */
+ max_byte_fee: number;
+/** Median contract gas price in atoms per gas. */
+ p50_gas_price: number;
+/** Maximum contract gas price in atoms per gas. */
+ max_gas_price: number }
+/** Recent priority-fee summary returned by `getrecentpriorityfees`. */
+ export interface PriorityFeesResult {
+/** Number of recent blocks included in the window. */
+ window_blocks: number;
+/** Current number of transactions in the node mempool. */
+ mempool_txs: number;
+/** Current serialized size of the node mempool in bytes. */
+ mempool_bytes: number;
+/** Window P50 byte-fee rate in atoms per byte. */
+ byte_fee_p50: number;
+/** Window P90 byte-fee rate in atoms per byte. */
+ byte_fee_p90: number;
+/** Window P50 contract gas price in atoms per gas. */
+ gas_price_p50: number;
+/** Window P90 contract gas price in atoms per gas. */
+ gas_price_p90: number;
+/** Per-block fee statistics across the sampled window. */
+ samples: PriorityFeeSample[] }
+/** Event pushed for `logs:<program_id>` WebSocket subscriptions. */
+ export type LogEvent = LogEntry;
+/** Event pushed for `account:<account_id>` WebSocket subscriptions. */
+ export interface AccountEvent {
+/** Watched account ID as 64 hexadecimal digits. */
+ id: Hex32;
+/** Ledger height where the state change was observed. */
+ height: number;
+/** Updated account state, or null if the account was deleted/closed. */
+ account: AccountInfo | null }
 /** Spend policy an address registered with its first signed spend. */
  export type PolicyInfo = {
 /** Encoded spend policy as hexadecimal text. */
@@ -821,6 +897,54 @@ export class NodeRpc {
    */
   getAccount(id: Hex32): Promise<AccountInfo | null> { return this.call("getaccount", [id]); }
   /**
+   * Batch-reads up to 100 contract accounts from a single MVCC snapshot.
+   * @param ids - 1..=100 account IDs as 64-hex strings.
+   * @returns Array aligned with `ids` where missing accounts are null.
+   */
+  getMultipleAccounts(ids: Hex32[]): Promise<(AccountInfo | null)[]> { return this.call("getmultipleaccounts", [ids]); }
+  /**
+   * Scans accounts owned by `program` with optional prefix, exact data size, cursor, and page limit.
+   * @param program - Program ID as 64 hexadecimal digits.
+   * @param opts - Optional filters and pagination cursor.
+   * @returns Matching accounts, next pagination cursor, and truncation flag.
+   */
+  getProgramAccounts(
+    program: Hex32,
+    opts?: { prefix_hex?: string; data_size?: number; after?: Hex32; limit?: number },
+  ): Promise<ProgramAccountsResult> {
+    const p: { [k: string]: Json } = { program };
+    if (opts?.prefix_hex !== undefined) p.prefix_hex = opts.prefix_hex;
+    if (opts?.data_size !== undefined) p.data_size = opts.data_size;
+    if (opts?.after !== undefined) p.after = opts.after;
+    if (opts?.limit !== undefined) p.limit = opts.limit;
+    return this.call("getprogramaccounts", p);
+  }
+  /**
+   * Queries contract logs emitted by `program` over a bounded ledger height range.
+   * @param program - Program ID as 64 hexadecimal digits.
+   * @param opts - Optional height window, ASCII event topic filter, and limit.
+   * @returns Matching logs, effective height range, and truncation flag.
+   */
+  getLogs(
+    program: Hex32,
+    opts?: { from_height?: number; to_height?: number; topic?: string; limit?: number },
+  ): Promise<LogsResult> {
+    const p: { [k: string]: Json } = { program };
+    if (opts?.from_height !== undefined) p.from_height = opts.from_height;
+    if (opts?.to_height !== undefined) p.to_height = opts.to_height;
+    if (opts?.topic !== undefined) p.topic = opts.topic;
+    if (opts?.limit !== undefined) p.limit = opts.limit;
+    return this.call("getlogs", p);
+  }
+  /**
+   * Returns recent P50/P90 byte-fee and contract gas-price statistics (optionally scoped to hot accounts).
+   * @param accounts - Optional list of up to 16 program or writable account IDs to filter contract gas prices.
+   * @returns Fee percentiles, mempool stats, and per-block samples.
+   */
+  getRecentPriorityFees(accounts?: Hex32[]): Promise<PriorityFeesResult> {
+    return this.call("getrecentpriorityfees", accounts !== undefined ? [accounts] : []);
+  }
+  /**
    * Reads the IDL registered for a program.
    * @param program - Program ID as 64 hexadecimal digits.
    * @returns The parsed IDL, or null if the program has no registered IDL.
@@ -1270,6 +1394,20 @@ export class RpcSocket {
    * @throws RpcError if the node rejects the request; connection and send errors propagate.
    */
   subscribeAddress(address: string): Promise<Subscription<AddrEvent>> { return this.subscribe(`addr:${address}`); }
+  /**
+   * Subscribes to contract logs emitted by a program.
+   * @param program - Program ID as 64 hexadecimal digits.
+   * @returns An async iterable of contract log events.
+   * @throws RpcError if the node rejects the request; connection and send errors propagate.
+   */
+  subscribeLogs(program: Hex32): Promise<Subscription<LogEvent>> { return this.subscribe(`logs:${program}`); }
+  /**
+   * Subscribes to state changes of a specific contract account.
+   * @param id - Account ID as 64 hexadecimal digits.
+   * @returns An async iterable of account change events.
+   * @throws RpcError if the node rejects the request; connection and send errors propagate.
+   */
+  subscribeAccount(id: Hex32): Promise<Subscription<AccountEvent>> { return this.subscribe(`account:${id}`); }
 
   /**
    * Removes a subscription locally and asks the node to unsubscribe it.
